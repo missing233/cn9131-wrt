@@ -1,0 +1,24 @@
+#!/bin/sh
+# options of older pbr releases
+[ -s /etc/config/pbr ] && {
+	sed -i 's/resolver_ipset/resolver_set/g;s/iptables_rule_option/rule_create_option/g' /etc/config/pbr
+	for c in FORWARD INPUT OUTPUT PREROUTING POSTROUTING; do
+		sed -i "s/option chain '$c'/option chain '$(echo $c | tr 'A-Z' 'a-z')'/" /etc/config/pbr
+	done
+	sed -i "s/option fw_mask '0x\(.*\)'/option fw_mask '\1'/;s/option wan_mark '0x\(.*\)'/option wan_mark '\1'/" /etc/config/pbr
+	sed -i "s|option path '/etc/pbr/|option path '/usr/share/pbr/|" /etc/config/pbr
+	for o in procd_boot_delay procd_boot_timeout procd_wan_ignore_status boot_timeout secure_reload procd_lan_interface \
+		nft_file_support nft_set_auto_merge nft_set_counter nft_set_flags_interval nft_set_flags_timeout \
+		nft_set_gc_interval nft_set_policy nft_set_timeout; do
+		uci -q delete "pbr.config.$o"
+	done
+	# dnsmasq.ipset of the iptables backend becomes the nftset resolver
+	case "$(uci -q get pbr.config.resolver_set)" in
+		dnsmasq.nftset|none) ;;
+		*) uci -q set pbr.config.resolver_set="$(dnsmasq --version 2>/dev/null | grep -q ' nftset' && echo dnsmasq.nftset || echo none)";;
+	esac
+	uci -q commit pbr
+}
+# fw3 include of the iptables backend; the nft table needs none
+uci -q get firewall.pbr >/dev/null && uci -q delete firewall.pbr && uci -q commit firewall
+exit 0

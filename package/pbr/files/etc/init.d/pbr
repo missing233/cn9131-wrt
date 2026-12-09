@@ -1,0 +1,1103 @@
+#!/bin/sh /etc/rc.common
+# Copyright 2020-2024 MOSSDeF, Stan Grishin (stangri@melmac.ca)
+# nftables backend in its own table (inet pbr), maintained for fw4 systems.
+# shellcheck disable=SC2018,SC2019,SC2034,SC3043,SC3057,SC3060
+
+START=20
+USE_PROCD=1
+
+[ -n "${IPKG_INSTROOT}" ] && return 0
+
+readonly packageName='pbr'
+readonly PKG_VERSION='dev-test'
+readonly packageCompat='5'
+readonly serviceName="$packageName $PKG_VERSION"
+readonly packageConfigFile="/etc/config/${packageName}"
+readonly packageLockFile="/var/run/${packageName}.lock"
+readonly runLockFile="/var/lock/${packageName}.lock"
+readonly runDir="/var/run/${packageName}"
+readonly rtTablesFile='/etc/iproute2/rt_tables'
+readonly ipTablePrefix='pbr'
+readonly ipsPrefix='pbr'
+readonly nftTable='inet pbr'
+
+# shellcheck disable=SC1091
+. /lib/functions.sh
+# shellcheck disable=SC1091
+. /lib/functions/network.sh
+# shellcheck disable=SC1091
+. /usr/share/libubox/jshn.sh
+
+extra_command 'version' 'Show version information'
+extra_command 'on_interface_reload' 'Update routing for the indicated interface'
+
+# config options
+enabled=
+fw_mask=
+icmp_interface=
+ignored_interface=
+ipv6_enabled=
+prefixlength=
+resolver_set=
+resolver_instance=
+strict_enforcement=
+supported_interface=
+verbosity=
+procd_reload_delay=
+procd_wan_interface=
+procd_wan6_interface=
+wan_ip_rules_priority=
+wan_mark=
+
+# run-time
+noneMark=
+keepMask=
+ifaceList=
+mwan3Running=
+newDir=
+tableCreated=
+
+log() { logger -t "$packageName" "$*"; [ -t 1 ] && [ "${verbosity:-2}" -gt 0 ] && echo "$*"; }
+# files, not variables: many callers run in command substitutions
+add_error() { [ -n "$newDir" ] && echo "${1}|${2}" >> "$newDir/errors"; log "ERROR: $(msg_text "$1" "$2")"; }
+add_warning() { [ -n "$newDir" ] && echo "${1}|${2}" >> "$newDir/warnings"; log "WARNING: $(msg_text "$1" "$2")"; }
+str_contains_word() { case " $1 " in *" $2 "*) return 0;; esac; return 1; }
+str_to_lower() { echo "$1" | tr 'A-Z' 'a-z'; }
+is_integer() { case "$1" in ''|*[!0-9]*) return 1;; esac; }
+is_hex() { case "${1#0x}" in ''|*[!0-9A-Fa-f]*) return 1;; esac; }
+is_negated() { [ "${1:0:1}" = '!' ]; }
+is_ipv4() { expr "${1%/*}" : '[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*\.[0-9][0-9]*$' >/dev/null; }
+is_mac_address() { expr "$1" : '[0-9a-fA-F][0-9a-fA-F]\(:[0-9a-fA-F][0-9a-fA-F]\)\{5\}$' >/dev/null; }
+is_ipv6() { ! is_mac_address "$1" && case "$1" in *:*) true;; *) false;; esac; }
+is_dev() { [ "${1:0:1}" = '@' ]; }
+is_url() { case "$1" in http://*|https://*|ftp://*|file://*) return 0;; esac; return 1; }
+is_domain() { ! is_ipv4 "$1" && ! is_ipv6 "$1" && ! is_mac_address "$1" && ! is_dev "$1" && expr "$1" : '.*[a-zA-Z]' >/dev/null; }
+is_ignore_target() { [ "$(str_to_lower "$1")" = 'ignore' ]; }
+is_supported_protocol() { grep -o '^[^#]*' /etc/protocols | awk '$2 != "0" {print $1}' | grep -qxF "$1"; }
+is_ptp_dev() { ip -o link show dev "$1" 2>/dev/null | grep -q 'POINTOPOINT'; }
+# netifd keeps a force_link interface (static by default) up after the carrier is gone
+has_carrier() { [ "$(cat "/sys/class/net/$1/carrier" 2>/dev/null)" = 1 ]; }
+is_running() { nft list chain $nftTable prerouting >/dev/null 2>&1; }
+dnsmasq_has_nftset() { dnsmasq --version 2>/dev/null | grep -q ' nftset'; }
+
+# Texts of 1.1.6 kept word for word (translations are keyed on them); the last group is new.
+get_text() {
+	local r
+	case "$1" in
+		errorConfigValidation) r="Config (%s) validation failure!";;
+		errorNoIptables) r="%s binary cannot be found!";;
+		errorServiceDisabled) r="The %s service is currently disabled!";;
+		errorPolicyNoSrcDest) r="Policy '%s' has no source/destination parameters!";;
+		errorPolicyNoDns) r="Policy '%s' has no assigned DNS!";;
+		errorPolicyUnknownInterface) r="Policy '%s' has an unknown interface!";;
+		errorFailedSetup) r="Failed to set up '%s'!";;
+		errorUserFileNotFound) r="Custom user file '%s' not found or empty!";;
+		errorUserFileRunning) r="Error running custom user file '%s'!";;
+		errorNoGateways) r="Failed to set up any gateway!";;
+		errorPolicyProcessNoIpv6) r="Skipping IPv6 policy '%s' as IPv6 support is disabled!";;
+		errorPolicyProcessMismatchFamily) r="Mismatched IP family between in policy '%s'!";;
+		errorPolicyProcessUnknownProtocol) r="Unknown protocol in policy '%s'!";;
+		errorPolicyProcessInsertionFailedIpv4) r="Insertion failed for IPv4 for policy '%s'!";;
+		errorFailedToResolve) r="Failed to resolve '%s'!";;
+		errorTryFailed) r="Command failed: %s";;
+		errorDownloadUrl) r="Failed to download '%s'!";;
+		warningResolverNotSupported) r="Resolver set (%s) is not supported on this system.";;
+		warningDnsmasqInstanceNoConfdir) r="Dnsmasq instance (%s) targeted in settings, but it doesn't have its own confdir.";;
+		errorPolicyValidation) r="Policy '%s' failed config validation!";;
+		errorPolicyUnknownChain) r="Policy '%s' has an unsupported chain!";;
+		errorPolicyBadValue) r="Policy '%s' has a value that cannot be used here!";;
+		errorPolicyProcessInsertionFailedIpv6) r="Insertion failed for IPv6 for policy '%s'!";;
+		errorMarkMask) r="The fw_mask and wan_mark '%s' must leave the low 16 bits free, with wan_mark inside fw_mask!";;
+		errorMarkMwan3) r="The fw_mask overlaps the mwan3 mark mask '%s'!";;
+		errorTooManyInterfaces) r="No free packet mark left for interface '%s'!";;
+		warningMwan3Priority) r="The mwan3 service is running and wan_ip_rules_priority (%s) is not below its rules (1000).";;
+		warningInterfaceDown) r="Interface '%s' is down.";;
+	esac
+	echo "$r"
+}
+# shellcheck disable=SC2059
+msg_text() { printf "$(get_text "$1")" "$2"; }
+
+load_package_config() {
+	config_load "$packageName"
+	config_get_bool enabled             'config' 'enabled' '0'
+	config_get      fw_mask             'config' 'fw_mask' 'ff0000'
+	config_get      icmp_interface      'config' 'icmp_interface'
+	config_get      ignored_interface   'config' 'ignored_interface'
+	config_get_bool ipv6_enabled        'config' 'ipv6_enabled' '0'
+	config_get      prefixlength        'config' 'prefixlength' '1'
+	config_get      resolver_set        'config' 'resolver_set' 'none'
+	config_get      resolver_instance   'config' 'resolver_instance' '*'
+	config_get_bool strict_enforcement  'config' 'strict_enforcement' '1'
+	config_get      supported_interface 'config' 'supported_interface'
+	config_get      verbosity           'config' 'verbosity' '2'
+	config_get      procd_reload_delay  'config' 'procd_reload_delay' '0'
+	config_get      procd_wan_interface 'config' 'procd_wan_interface' 'wan'
+	config_get      procd_wan6_interface 'config' 'procd_wan6_interface' 'wan6'
+	config_get      wan_ip_rules_priority 'config' 'wan_ip_rules_priority' '900'
+	config_get      wan_mark            'config' 'wan_mark' '010000'
+	[ "$ipv6_enabled" = '1' ] || unset ipv6_enabled
+	# ip rule prints marks this way; rule lines are compared against that text
+	is_hex "$fw_mask" && fw_mask="$(printf '0x%x' "0x${fw_mask#0x}")"
+	is_hex "$wan_mark" && wan_mark="$(printf '0x%x' "0x${wan_mark#0x}")"
+	noneMark="$fw_mask"
+}
+
+# Marks live in fw_mask (bits 16-23 by default). The low 16 bits belong to the vendor
+# sfos_hooks (it rewrites them on local output) and to mwan3 (0x3f00).
+check_marks() {
+	local m
+	if ! is_hex "$fw_mask" || ! is_hex "$wan_mark" || [ $((fw_mask & 0xffff)) -ne 0 ] || \
+		[ $((wan_mark)) -eq 0 ] || [ $((wan_mark & ~fw_mask)) -ne 0 ]; then
+		add_error 'errorMarkMask' "fw_mask=$fw_mask wan_mark=$wan_mark"
+		return 1
+	fi
+	keepMask="$(printf '0x%x' $((~fw_mask & 0xffffffff)))"
+	if [ -s /etc/config/mwan3 ]; then
+		m="$(uci -q get mwan3.globals.mmx_mask)"
+		if [ $((${m:-0x3f00} & fw_mask)) -ne 0 ]; then
+			add_error 'errorMarkMwan3' "mmx_mask=${m:-0x3f00}"
+			return 1
+		fi
+	fi
+}
+
+is_wan() { [ "$1" = "$procd_wan_interface" ] || { [ "${1#wan}" != "$1" ] && [ "${1#wan6}" = "$1" ]; } || [ "${1%wan}" != "$1" ]; }
+is_wan6() { [ "$1" = "$procd_wan6_interface" ] || [ "${1#wan6}" != "$1" ] || [ "${1%wan6}" != "$1" ]; }
+is_tunnel() {
+	local p d
+	p="$(uci -q get "network.${1}.proto")"
+	d="$(uci -q get "network.${1}.device")"
+	case "$p" in
+		wireguard) [ -z "$(uci -q get "network.${1}.listen_port")" ];;
+		l2tp*|pptp|openconnect|dslite|vpnc|softether) return 0;;
+		*) case "$d" in tun*|tap*|vpn_*|tailscale*) return 0;; esac; return 1;;
+	esac
+}
+# a member of a masquerading firewall zone is an uplink whatever its name
+uplink_zone_members() {
+	_zone() {
+		local name masq
+		config_get name "$1" 'name'
+		config_get_bool masq "$1" 'masq' '0'
+		{ [ "$name" = 'wan' ] || [ "$masq" = '1' ]; } && zoneUplinks="$zoneUplinks $(uci -q get "firewall.${1}.network")"
+	}
+	zoneUplinks=
+	config_load 'firewall'
+	config_foreach _zone 'zone'
+	echo "$zoneUplinks"
+}
+is_supported_interface() {
+	[ "$1" = 'loopback' ] && return 1
+	str_contains_word "$supported_interface" "$1" && return 0
+	str_contains_word "$ignored_interface" "$1" && return 1
+	is_wan "$1" || is_wan6 "$1" || is_tunnel "$1" || str_contains_word "$zoneUplinks" "$1"
+}
+
+# shellcheck disable=SC2120
+load_validate_config() {
+	uci_load_validate "$packageName" "$packageName" 'config' "$1" \
+		'enabled:bool:0' \
+		'strict_enforcement:bool:1' \
+		'ipv6_enabled:bool:0' \
+		'resolver_set:or("", "none", "dnsmasq.nftset"):none' \
+		'resolver_instance:list(or(integer, string)):*' \
+		'verbosity:range(0,2):2' \
+		'wan_mark:string:010000' \
+		'fw_mask:string:ff0000' \
+		'icmp_interface:string' \
+		'ignored_interface:list(string)' \
+		'supported_interface:list(string)' \
+		'procd_reload_delay:uinteger:0' \
+		'procd_wan_interface:network:wan' \
+		'procd_wan6_interface:network:wan6' \
+		'wan_ip_rules_priority:range(256,32765):900' \
+		'prefixlength:range(0,64):1' \
+		'rule_create_option:or("", "add", "insert"):add' \
+		'webui_show_ignore_target:bool:0' \
+		'webui_supported_protocol:list(string)'
+}
+
+# shellcheck disable=SC2120
+load_validate_policy() {
+	local name enabled interface proto chain src_addr src_port dest_addr dest_port
+	uci_load_validate "$packageName" 'policy' "$1" "$2" \
+		'name:string:Untitled' \
+		'enabled:bool:1' \
+		'interface:or("ignore", uci("network", "@interface")):wan' \
+		'proto:list(string)' \
+		'chain:or("", "forward", "output", "prerouting", "FORWARD", "OUTPUT", "PREROUTING"):prerouting' \
+		'src_addr:list(neg(or(host,network,macaddr,string)))' \
+		'src_port:list(neg(or(portrange,string)))' \
+		'dest_addr:list(neg(or(host,network,string)))' \
+		'dest_port:list(neg(or(portrange,string)))'
+}
+
+# shellcheck disable=SC2120
+load_validate_dns_policy() {
+	local name enabled src_addr dest_dns dest_dns_port
+	uci_load_validate "$packageName" 'dns_policy' "$1" "$2" \
+		'name:string:Untitled' \
+		'enabled:bool:1' \
+		'src_addr:list(neg(or(host,network,macaddr,string)))' \
+		'dest_dns:list(or(host,network,string))' \
+		'dest_dns_port:port:53'
+}
+
+# shellcheck disable=SC2120
+load_validate_include() {
+	local path enabled
+	uci_load_validate "$packageName" 'include' "$1" "$2" \
+		'path:file' \
+		'enabled:bool:0'
+}
+
+
+rt_table_id() {
+	local iface="$1" id
+	id="$(awk -v n="${ipTablePrefix}_${iface}" '$2 == n {print $1; exit}' "$rtTablesFile")"
+	if [ -z "$id" ]; then
+		id="$(awk '$1 ~ /^[0-9]+$/ && $1 > m {m = $1} END {print (m < 255 ? 256 : m + 1)}' "$rtTablesFile")"
+		echo "$id ${ipTablePrefix}_${iface}" >> "$rtTablesFile"
+	fi
+	echo "$id"
+}
+
+get_gw4() {
+	local __gw
+	network_get_gateway __gw "$2" true
+	[ "$__gw" = '0.0.0.0' ] && __gw=
+	eval "$1=\$__gw"
+}
+get_gw6() {
+	local __gw
+	network_get_gateway6 __gw "$2" true
+	case "$__gw" in '::'|'::/0'|'::0/0') __gw=;; esac
+	eval "$1=\$__gw"
+}
+
+# strict_enforcement keeps policy traffic of a down uplink off the others (unreachable);
+# without it there is no route and no rule, and the traffic falls through to main or mwan3.
+route_spec() {
+	local up="$1" dev="$2" gw="$3"
+	if [ -n "$up" ] && [ -n "$dev" ] && [ -n "$gw" ]; then
+		echo "default via $gw dev $dev"
+	elif [ -n "$up" ] && [ -n "$dev" ] && is_ptp_dev "$dev"; then
+		echo "default dev $dev"
+	elif [ "$strict_enforcement" = '1' ]; then
+		echo "unreachable default"
+	fi
+}
+
+# Uplinks in network config order; mark, rule priority and table follow that order, so
+# they stay the same across interface events and reloads.
+enumerate_uplinks() {
+	_uplink() {
+		local iface="$1"
+		is_supported_interface "$iface" || return 0
+		is_wan6 "$iface" && return 0
+		if [ $((ifaceMark)) -ge $((noneMark)) ]; then
+			add_error 'errorTooManyInterfaces' "$iface"
+			return 0
+		fi
+		eval "mark_$(var_name "$iface")=\$ifaceMark prio_$(var_name "$iface")=\$ifacePrio"
+		ifaceMark="$(printf '0x%x' $((ifaceMark + wan_mark)))"
+		ifacePrio=$((ifacePrio - 1))
+		ifaceList="${ifaceList}${iface} "
+	}
+	local ifaceMark="$wan_mark" ifacePrio="$wan_ip_rules_priority"
+	ifaceList=
+	zoneUplinks="$(uplink_zone_members)"
+	config_load 'network'
+	config_foreach _uplink 'interface'
+}
+
+var_name() { echo "$1" | tr -c 'a-zA-Z0-9_\n' '_'; }
+iface_mark() { eval "echo \"\$mark_$(var_name "$1")\""; }
+
+nfproto() { [ "$1" = 6 ] && echo ipv6 || echo ipv4; }
+ip_kw() { [ "$1" = 6 ] && echo ip6 || echo ip; }
+addr_type() { [ "$1" = 6 ] && echo ipv6_addr || echo ipv4_addr; }
+
+# Mark chain content, lock rules and head rules (dscp, icmp) of one uplink for family $1.
+# Rule lines are "<chain> <rule>".
+mark_chain() {
+	local f="$1" iface="$2" mark="$3" route="$4" dev="$5" fam dscp
+	fam="meta nfproto $(nfproto "$f")"
+	# Replies arriving on an uplink are the return path of outbound connections and keep the main
+	# table; a connection that starts on an uplink is pinned to it so its replies leave the same way.
+	if [ -n "$dev" ]; then
+		echo "prerouting $fam iifname \"$dev\" ct direction reply return" >> "$newDir/uplink.$f"
+		[ -n "$route" ] && echo "prerouting $fam iifname \"$dev\" jump mark_${mark}" >> "$newDir/pin.$f"
+	fi
+	[ -n "$route" ] || return 0
+	echo "mark_${mark} $fam meta mark set meta mark & $keepMask | $mark" >> "$newDir/mark.$f"
+	dscp="$(uci -q get "${packageName}.config.${iface}_dscp")"
+	is_integer "$dscp" && [ "$dscp" -ge 1 ] && [ "$dscp" -le 63 ] && \
+		echo "policy_prerouting $fam $(ip_kw "$f") dscp $dscp goto mark_${mark}" >> "$newDir/head.$f"
+	[ "$iface" = "$icmp_interface" ] && \
+		echo "policy_output $fam meta l4proto $([ "$f" = 6 ] && echo ipv6-icmp || echo icmp) goto mark_${mark}" >> "$newDir/head.$f"
+	return 0
+}
+
+# One line per uplink in $newDir/ifaces: name mark table priority up|dev|gw4|route4|dev6|gw6|route6
+compile_interfaces() {
+	local iface dev dev6 gw4 gw6 up up6 r4 r6 mark tid
+	: > "$newDir/ifaces"; : > "$newDir/mark.4"; : > "$newDir/mark.6"; : > "$newDir/head.4"; : > "$newDir/head.6"
+	: > "$newDir/uplink.4"; : > "$newDir/uplink.6"; : > "$newDir/pin.4"; : > "$newDir/pin.6"
+	network_flush_cache
+	for iface in $ifaceList; do
+		dev=; dev6=; gw4=; gw6=; up=; up6=; r4=; r6=
+		mark="$(iface_mark "$iface")"
+		tid="$(rt_table_id "$iface")"
+		network_get_device dev "$iface"
+		[ -z "$dev" ] && network_get_physdev dev "$iface"
+		network_is_up "$iface" && has_carrier "$dev" && up=1
+		get_gw4 gw4 "$iface"
+		r4="$(route_spec "$up" "$dev" "$gw4")"
+		if [ -n "$ipv6_enabled" ]; then
+			dev6="$dev"; up6="$up"
+			if [ "$iface" = "$procd_wan_interface" ] && [ -n "$(uci -q get "network.${procd_wan6_interface}")" ]; then
+				network_get_device dev6 "$procd_wan6_interface"
+				[ -z "$dev6" ] && network_get_physdev dev6 "$procd_wan6_interface"
+				up6=; network_is_up "$procd_wan6_interface" && has_carrier "$dev6" && up6=1
+				get_gw6 gw6 "$procd_wan6_interface"
+			else
+				get_gw6 gw6 "$iface"
+			fi
+			r6="$(route_spec "$up6" "$dev6" "$gw6")"
+		fi
+		[ -n "$up" ] || add_warning 'warningInterfaceDown' "$iface"
+		echo "$iface $mark $tid $(eval "echo \$prio_$(var_name "$iface")") ${up:-0}|${dev}|${gw4}|${r4}|${dev6}|${gw6}|${r6}" >> "$newDir/ifaces"
+		mark_chain 4 "$iface" "$mark" "$r4" "$dev"
+		[ -n "$ipv6_enabled" ] && mark_chain 6 "$iface" "$mark" "$r6" "$dev6"
+	done
+	[ -n "$ifaceList" ] || add_error 'errorNoGateways'
+}
+
+
+set_name() { echo "${ipsPrefix}_${1}_${2}"; }
+
+# set spec line: name|kind|type|flags|domains ; kind: static, resolver, user
+add_set() {
+	local name="$1" kind="$2" type="$3" flags="$4" domains="$5" v
+	shift 5
+	grep -q "^${name}|" "$newDir/sets" && return 0
+	echo "${name}|${kind}|${type}|${flags}|${domains}" >> "$newDir/sets"
+	for v in "$@"; do echo "$v"; done | sort -u > "$newDir/set.${name}"
+}
+
+fetch_url() {
+	local url="$1" tmp
+	tmp="$(mktemp -q -t "${packageName}_dl.XXXXXX")" || return 1
+	case "$url" in
+		file://*) cp "${url#file://}" "$tmp" 2>/dev/null;;
+		*) uclient-fetch -q -T 20 -O "$tmp" "$url" 2>/dev/null;;
+	esac || { rm -f "${tmp:?}"; add_error 'errorDownloadUrl' "$url"; return 1; }
+	tr ',;{}' '    ' < "$tmp"
+	rm -f "${tmp:?}"
+}
+
+resolve_into() {
+	local fam="$1" host="$2"
+	resolveip "-$fam" -t 3 "$host" 2>/dev/null
+}
+
+# Splits a list into per-type variables, values stripped of '!':
+#   <p>4 <p>4n <p>6 <p>6n <p>m <p>mn <p>dev <p>devn <p>dom <p>domn
+classify() {
+	local p="$1" v n neg
+	shift
+	for v in "$@"; do
+		if is_url "${v#!}"; then
+			# shellcheck disable=SC2046
+			classify "$p" $(fetch_url "${v#!}" | sed "s/[^ ][^ ]*/${v%%[!!]*}&/g")
+			continue
+		fi
+		neg=; is_negated "$v" && neg=n
+		n="${v#!}"
+		if is_dev "$n"; then eval "${p}dev${neg}=\"\${${p}dev${neg}} ${n#@}\""
+		elif is_mac_address "$n"; then eval "${p}m${neg}=\"\${${p}m${neg}} $n\""
+		elif is_ipv4 "$n"; then eval "${p}4${neg}=\"\${${p}4${neg}} $n\""
+		elif is_ipv6 "$n"; then eval "${p}6${neg}=\"\${${p}6${neg}} $n\""
+		elif is_domain "$n"; then eval "${p}dom${neg}=\"\${${p}dom${neg}} $n\""
+		else return 1
+		fi
+	done
+}
+
+count_words() { set -- $1; echo $#; }
+
+# nft match for one address group. $1 family $2 saddr|daddr $3 values $4 negated? $5 set name
+addr_match() {
+	local f="$1" dir="$2" vals="$3" neg="$4" set="$5"
+	[ -n "$vals" ] || return 0
+	if [ "$(count_words "$vals")" -eq 1 ]; then
+		echo "$(ip_kw "$f") $dir ${neg:+!= }$(echo $vals)"
+	else
+		# shellcheck disable=SC2086
+		add_set "$set" static "$(addr_type "$f")" interval '' $vals
+		echo "$(ip_kw "$f") $dir ${neg:+!= }@$set"
+	fi
+}
+mac_match() {
+	local vals="$1" neg="$2" set="$3"
+	[ -n "$vals" ] || return 0
+	if [ "$(count_words "$vals")" -eq 1 ]; then
+		echo "ether saddr ${neg:+!= }$(echo $vals)"
+	else
+		# shellcheck disable=SC2086
+		add_set "$set" static ether_addr '' '' $vals
+		echo "ether saddr ${neg:+!= }@$set"
+	fi
+}
+# $1 sport|dport $2 ports or a-b ranges $3 negated?
+port_match() {
+	local dir="$1" neg="$3"
+	# shellcheck disable=SC2046
+	set -- $(echo "$2" | tr ',:' ' -')
+	[ $# -gt 0 ] || return 0
+	if [ $# -eq 1 ]; then echo "th $dir ${neg:+!= }$1"
+	else echo "th $dir ${neg:+!= }{ $(echo "$*" | sed 's/ /, /g') }"; fi
+}
+
+# Writes the rules of one policy for one family. Variables from policy_compile.
+policy_rules() {
+	local f="$1" chainName="$2" target="$3" comment="$4"
+	local s sn d dn p dev srcm dstm pm line
+	eval "s=\$s${f}; sn=\$s${f}n; d=\$d${f}; dn=\$d${f}n"
+	srcm="$(addr_match "$f" saddr "$s" '' "$(set_name "$uid" "s${f}")")"
+	srcm="$srcm $(addr_match "$f" saddr "$sn" 1 "$(set_name "$uid" "s${f}n")")"
+	srcm="$srcm $(mac_match "$sm" '' "$(set_name "$uid" 'sm')")"
+	srcm="$srcm $(mac_match "$smn" 1 "$(set_name "$uid" 'smn')")"
+	[ -n "$sdevn" ] && srcm="$srcm iifname != \"$(echo $sdevn)\""
+	dstm="$(dest_match "$f" "$d" '' "$ddom")"
+	dstm="$dstm $(dest_match "$f" "$dn" 1 "$ddomn")"
+	pm="$(port_match sport "$sp") $(port_match sport "$spn" 1) $(port_match dport "$dp") $(port_match dport "$dpn" 1)"
+	for p in ${protos:-all}; do
+		[ "$f" = 6 ] && [ "$p" = 'icmp' ] && p='ipv6-icmp'
+		for dev in ${sdev:-@}; do
+			line="$chainName meta nfproto $(nfproto "$f")"
+			[ "$p" != 'all' ] && line="$line meta l4proto $p"
+			[ "$dev" != '@' ] && line="$line iifname \"$dev\""
+			echo "$line $srcm $dstm $pm $target comment \"$comment\"" | tr -s ' ' >> "$newDir/pol.${f}"
+		done
+	done
+}
+
+dest_match() {
+	local f="$1" vals="$2" neg="$3" doms="$4" set
+	set="$(set_name "$uid" "d${f}${neg:+n}")"
+	if [ -n "$doms" ] && [ "$resolver_set" = 'dnsmasq.nftset' ]; then
+		# shellcheck disable=SC2086
+		add_set "$set" resolver "$(addr_type "$f")" interval "$(echo $doms)" $vals
+		echo "$(ip_kw "$f") daddr ${neg:+!= }@$set"
+		return 0
+	fi
+	if [ -n "$doms" ]; then
+		local h r
+		for h in $doms; do
+			r="$(resolve_into "$f" "$h")"
+			[ -n "$r" ] || [ "$f" = 6 ] || add_error 'errorFailedToResolve' "$h"
+			vals="$vals $r"
+		done
+		[ -n "$(echo $vals)" ] || vals="$([ "$f" = 6 ] && echo '::/128' || echo '0.0.0.0/32')"
+	fi
+	addr_match "$f" daddr "$vals" "$neg" "$set"
+}
+
+# dnsmasq nftset= line: domains to the resolver sets of the families in use
+nftset_line() {
+	local doms="$1" sfx="$2" f sets=
+	[ -n "$doms" ] || return 0
+	for f in ${fam4:+4} ${fam6:+6}; do
+		sets="${sets:+$sets,}${f}#${nftTable% *}#${nftTable#* }#$(set_name "$uid" "d${f}${sfx}")"
+	done
+	echo "nftset=/$(echo $doms | tr ' ' '/')/$sets"
+}
+
+policy_compile() {
+	local uid="$1" vres="$2"
+	local s4 s4n s6 s6n sm smn sdev sdevn sdom sdomn d4 d4n d6 d6n dm dmn ddev ddevn ddom ddomn
+	local sp spn dp dpn protos chainName target mark f v fam4 fam6 h r comment
+	[ "$enabled" = '1' ] || return 0
+	if [ "$vres" != '0' ]; then add_error 'errorPolicyValidation' "$name"; return 1; fi
+	if [ -z "${src_addr}${src_port}${dest_addr}${dest_port}" ]; then add_error 'errorPolicyNoSrcDest' "$name"; return 1; fi
+	if is_ignore_target "$interface"; then
+		target='return'
+	else
+		mark="$(iface_mark "$interface")"
+		if [ -z "$mark" ]; then add_error 'errorPolicyUnknownInterface' "$name"; return 1; fi
+		target="goto mark_${mark}"
+	fi
+	case "$(str_to_lower "$chain")" in
+		''|prerouting) chainName='policy_prerouting';;
+		forward) chainName='policy_forward';;
+		output) chainName='policy_output';;
+		*) add_error 'errorPolicyUnknownChain' "${name}: $chain"; return 1;;
+	esac
+	# shellcheck disable=SC2086
+	if ! classify s $src_addr || ! classify d $dest_addr || [ -n "${ddev}${ddevn}${dm}${dmn}" ] || \
+		[ "$(count_words "$sdevn")" -gt 1 ] || { [ "$chainName" = 'policy_output' ] && [ -n "${sdev}${sdevn}${sm}${smn}" ]; }; then
+		add_error 'errorPolicyBadValue' "$name"; return 1
+	fi
+	for h in $sdom; do s4="$s4 $(resolve_into 4 "$h")"; [ -n "$ipv6_enabled" ] && s6="$s6 $(resolve_into 6 "$h")"; done
+	for h in $sdomn; do s4n="$s4n $(resolve_into 4 "$h")"; [ -n "$ipv6_enabled" ] && s6n="$s6n $(resolve_into 6 "$h")"; done
+	if [ -n "${sdom}${sdomn}" ] && [ -z "$(echo $s4 $s4n $s6 $s6n)" ]; then add_error 'errorFailedToResolve' "${name}: $(echo $sdom $sdomn)"; return 1; fi
+	for v in $src_port; do is_negated "$v" && spn="$spn ${v#!}" || sp="$sp $v"; done
+	for v in $dest_port; do is_negated "$v" && dpn="$dpn ${v#!}" || dp="$dp $v"; done
+	for v in $(str_to_lower "$proto"); do
+		case "$v" in
+			all|auto) ;;
+			*) is_supported_protocol "$v" || { add_error 'errorPolicyProcessUnknownProtocol' "${name}: $v"; return 1; }
+			   protos="$protos $v";;
+		esac
+	done
+	[ -z "$protos" ] && [ -n "${sp}${spn}${dp}${dpn}" ] && protos='tcp udp'
+	if [ -n "${sp}${spn}${dp}${dpn}" ]; then
+		for v in $protos; do
+			case "$v" in tcp|udp|udplite|sctp|dccp) ;; *) add_error 'errorPolicyBadValue' "${name}: ports with $v"; return 1;; esac
+		done
+	fi
+	if [ -z "$ipv6_enabled" ] && [ -n "${s6}${s6n}${d6}${d6n}" ]; then
+		add_error 'errorPolicyProcessNoIpv6' "$name"
+		s6=; s6n=; d6=; d6n=
+	fi
+	# a family is used unless one side lists addresses of the other family only
+	fam4=1; fam6="$ipv6_enabled"
+	[ -n "${s6}${s6n}" ] && [ -z "${s4}${s4n}" ] && fam4=
+	[ -n "${d6}${d6n}" ] && [ -z "${d4}${d4n}${ddom}${ddomn}" ] && fam4=
+	[ -n "${s4}${s4n}" ] && [ -z "${s6}${s6n}" ] && fam6=
+	[ -n "${d4}${d4n}" ] && [ -z "${d6}${d6n}${ddom}${ddomn}" ] && fam6=
+	if [ -z "${fam4}${fam6}" ]; then
+		if [ -z "$ipv6_enabled" ] && [ -n "${s4}${s4n}${d4}${d4n}" ]; then
+			add_error 'errorPolicyProcessNoIpv6' "$name"; return 0
+		fi
+		add_error 'errorPolicyProcessMismatchFamily' "$name"; return 1
+	fi
+	# nft keeps at most 128 bytes of a comment
+	comment="$(echo "$name" | tr -d '"\\' | tr -s ' ' | cut -c1-128)"
+	[ -n "$fam4" ] && policy_rules 4 "$chainName" "$target" "$comment"
+	[ -n "$fam6" ] && policy_rules 6 "$chainName" "$target" "$comment"
+	if [ "$resolver_set" = 'dnsmasq.nftset' ]; then
+		nftset_line "$ddom" '' >> "$newDir/dnsmasq"
+		nftset_line "$ddomn" n >> "$newDir/dnsmasq"
+	fi
+	return 0
+}
+
+dns_policy_compile() {
+	local uid="$1" vres="$2"
+	local s4 s4n s6 s6n sm smn sdev sdevn sdom sdomn dns4 dns6 v d p f srcm comment to
+	[ "$enabled" = '1' ] || return 0
+	if [ "$vres" != '0' ]; then add_error 'errorPolicyValidation' "$name"; return 1; fi
+	if [ -z "$src_addr" ]; then add_error 'errorPolicyNoSrcDest' "$name"; return 1; fi
+	# shellcheck disable=SC2086
+	if ! classify s $src_addr || [ -n "${sdom}${sdomn}" ] || [ "$(count_words "$sdevn")" -gt 1 ]; then
+		add_error 'errorPolicyBadValue' "$name"; return 1
+	fi
+	for v in $dest_dns; do
+		if is_ipv4 "$v"; then dns4="${dns4:-$v}"
+		elif is_ipv6 "$v"; then dns6="${dns6:-$v}"
+		else
+			for d in $(uci -q get "network.${v}.dns"); do
+				is_ipv4 "$d" && dns4="${dns4:-$d}"; is_ipv6 "$d" && dns6="${dns6:-$d}"
+			done
+			if [ -z "${dns4}${dns6}" ]; then
+				network_get_dnsserver d "$v"
+				for d in $d; do is_ipv4 "$d" && dns4="${dns4:-$d}"; is_ipv6 "$d" && dns6="${dns6:-$d}"; done
+			fi
+		fi
+	done
+	[ -n "$ipv6_enabled" ] || dns6=
+	[ -n "${s4}${s4n}" ] && [ -z "${s6}${s6n}" ] && dns6=
+	[ -n "${s6}${s6n}" ] && [ -z "${s4}${s4n}" ] && dns4=
+	if [ -z "${dns4}${dns6}" ]; then add_error 'errorPolicyNoDns' "$name"; return 1; fi
+	comment="$(echo "$name" | tr -d '"\\' | tr -s ' ' | cut -c1-128)"
+	for f in 4 6; do
+		eval "d=\$dns${f}"
+		[ -n "$d" ] || continue
+		eval "srcm=\"\$(addr_match $f saddr \"\$s${f}\" '' \"\$(set_name \"\$uid\" s${f})\")\""
+		eval "srcm=\"\$srcm \$(addr_match $f saddr \"\$s${f}n\" 1 \"\$(set_name \"\$uid\" s${f}n)\")\""
+		srcm="$srcm $(mac_match "$sm" '' "$(set_name "$uid" 'sm')") $(mac_match "$smn" 1 "$(set_name "$uid" 'smn')")"
+		[ -n "$sdevn" ] && srcm="$srcm iifname != \"$(echo $sdevn)\""
+		[ "$f" = 6 ] && to="ip6 to [$d]:${dest_dns_port}" || to="ip to $d:${dest_dns_port}"
+		for p in udp tcp; do
+			for v in ${sdev:-@}; do
+				echo "dstnat meta nfproto $(nfproto "$f") meta l4proto $p $([ "$v" != '@' ] && echo "iifname \"$v\"") $srcm th dport 53 dnat $to comment \"$comment\"" \
+					| tr -s ' ' >> "$newDir/nat.${f}"
+			done
+		done
+	done
+}
+
+# Sets for user include scripts (pbr.user.*), same names as upstream.
+compile_user_sets() {
+	local iface mark f t name type flags match
+	for iface in $ifaceList; do
+		mark="$(iface_mark "$iface")"
+		for f in 4 ${ipv6_enabled:+6}; do
+			for t in dst_ip dst_net src_ip src_net src_mac; do
+				name="${ipsPrefix}_${iface}_${f}_${t}_user"
+				flags=; type="$(addr_type "$f")"
+				case "$t" in
+					*_net) flags='interval';;
+					src_mac) type='ether_addr';;
+				esac
+				add_set "$name" user "$type" "$flags" ''
+				case "$t" in
+					dst_*) match="$(ip_kw "$f") daddr";;
+					src_mac) match='ether saddr';;
+					*) match="$(ip_kw "$f") saddr";;
+				esac
+				echo "policy_prerouting meta nfproto $(nfproto "$f") $match @$name goto mark_${mark}" >> "$newDir/user.$f"
+			done
+		done
+	done
+}
+
+is_include_enabled() {
+	_inc() { local e; config_get_bool e "$1" 'enabled' '0'; [ "$e" = 1 ] && includeEnabled=1; }
+	local includeEnabled=
+	config_load "$packageName"
+	config_foreach _inc 'include'
+	[ -n "$includeEnabled" ]
+}
+
+compile_policies() {
+	: > "$newDir/pol.4"; : > "$newDir/pol.6"; : > "$newDir/nat.4"; : > "$newDir/nat.6"
+	: > "$newDir/user.4"; : > "$newDir/user.6"; : > "$newDir/sets"; : > "$newDir/dnsmasq"
+	rm -f "$newDir"/set.*
+	if [ "$resolver_set" = 'dnsmasq.nftset' ] && ! dnsmasq_has_nftset; then
+		add_warning 'warningResolverNotSupported' "$resolver_set"
+		resolver_set='none'
+	fi
+	config_load "$packageName"
+	config_foreach load_validate_policy 'policy' policy_compile
+	config_foreach load_validate_dns_policy 'dns_policy' dns_policy_compile
+	is_include_enabled && compile_user_sets
+	return 0
+}
+
+
+# The first packet picks the uplink and the conntrack mark keeps it ($noneMark: no policy).
+# A connection whose first packet arrives on an uplink is pinned to it; its replies restore the
+# mark and leave the same way. Marks are copied per uplink value, keeping the other mark bits.
+lock_rules() {
+	local c="$1" pol="$2" dir="$3" iface mark rest
+	echo "$c meta mark & $fw_mask != 0 return"
+	echo "$c ct mark & $fw_mask == $noneMark return"
+	[ "$c" = 'prerouting' ] && cat "$dir/uplink.4" "$dir/uplink.6"
+	while read -r iface mark rest; do
+		echo "$c ct mark & $fw_mask == $mark meta mark set meta mark & $keepMask | $mark"
+	done < "$dir/ifaces"
+	echo "$c meta mark & $fw_mask != 0 return"
+	# first packets only below; the npu.ko rule scanner relies on this gate
+	echo "$c ct state != new return"
+	[ "$c" = 'prerouting' ] && cat "$dir/pin.4" "$dir/pin.6"
+	echo "$c meta mark & $fw_mask == 0 jump $pol"
+	while read -r iface mark rest; do
+		echo "$c meta mark & $fw_mask == $mark ct mark set ct mark & $keepMask | $mark"
+	done < "$dir/ifaces"
+	echo "$c meta mark & $fw_mask == 0 ct mark set ct mark | $noneMark"
+}
+
+# "{ a, b, ... }" of a set file
+set_elements() { tr '\n' ',' < "$1" | sed 's/,$//;s/,/, /g'; }
+
+# The desired table in $1: chains.nft, sets.nft, elems.nft (static sets, refilled in the same
+# transaction), rules.nft; body.nft is all of it plus the resolver set specs.
+build_body() {
+	local dir="$1" iface mark rest name kind type flags domains
+	{
+		echo "add chain $nftTable prerouting { type filter hook prerouting priority mangle + 1; policy accept; }"
+		echo "add chain $nftTable forward { type filter hook forward priority mangle + 1; policy accept; }"
+		echo "add chain $nftTable output { type route hook output priority mangle + 1; policy accept; }"
+		echo "add chain $nftTable dstnat { type nat hook prerouting priority dstnat - 1; policy accept; }"
+		echo "add chain $nftTable policy_prerouting"
+		echo "add chain $nftTable policy_forward"
+		echo "add chain $nftTable policy_output"
+		while read -r iface mark rest; do echo "add chain $nftTable mark_${mark}"; done < "$dir/ifaces"
+	} > "$dir/chains.nft"
+	: > "$dir/sets.nft"; : > "$dir/elems.nft"; : > "$dir/resolver"
+	while IFS='|' read -r name kind type flags domains; do
+		[ -n "$name" ] || continue
+		echo "add set $nftTable $name { type $type;${flags:+ flags $flags; auto-merge;} }" >> "$dir/sets.nft"
+		case "$kind" in
+			static)
+				echo "flush set $nftTable $name" >> "$dir/elems.nft"
+				[ -s "$dir/set.$name" ] && echo "add element $nftTable $name { $(set_elements "$dir/set.$name") }" >> "$dir/elems.nft";;
+			resolver) echo "# ${name}|${kind}|${type}|${flags}|${domains} $(set_elements "$dir/set.$name")" >> "$dir/resolver";;
+		esac
+	done < "$dir/sets"
+	{
+		lock_rules prerouting policy_prerouting "$dir"
+		lock_rules output policy_output "$dir"
+		echo "forward meta mark & $fw_mask == 0 jump policy_forward"
+		cat "$dir/nat.4" "$dir/nat.6" "$dir/mark.4" "$dir/mark.6" "$dir/head.4" "$dir/head.6" \
+			"$dir/pol.4" "$dir/pol.6" "$dir/user.4" "$dir/user.6"
+	} | sed "s/^/add rule $nftTable /" > "$dir/rules.nft"
+	cat "$dir/chains.nft" "$dir/sets.nft" "$dir/elems.nft" "$dir/rules.nft" "$dir/resolver" > "$dir/body.nft"
+}
+
+# The pbr table as the kernel has it, set elements left out
+table_list() { nft -t list table $nftTable 2>/dev/null; }
+# "<chain|set> <name>" of the objects in listing $1
+table_objects() { echo "$1" | sed -En 's/^[[:space:]]+(chain|set) ([^ ]+) \{$/\1 \2/p'; }
+
+# One nft transaction: the pbr chains are flushed and refilled together (no window without
+# policies), static sets are refilled in it, resolver sets keep what dnsmasq learned unless their
+# domains or addresses changed. Nothing is committed while body and table are as committed.
+commit_nft() {
+	local dir="$newDir" list kind name type flags domains old
+	list="$(table_list)"
+	if [ -n "$list" ] && [ "$list" = "$(cat "$runDir/nft.list" 2>/dev/null)" ] && cmp -s "$dir/body.nft" "$runDir/body.nft"; then
+		return 0
+	fi
+	{
+		echo "add table $nftTable"
+		cat "$dir/chains.nft"
+		table_objects "$list" | while read -r kind name; do
+			[ "$kind" = 'chain' ] && echo "flush chain $nftTable $name"
+		done
+		# chains of a previous config that are no longer rendered
+		table_objects "$list" | while read -r kind name; do
+			[ "$kind" = 'chain' ] && ! grep -q "^add chain $nftTable $name\( \|\$\)" "$dir/chains.nft" && echo "delete chain $nftTable $name"
+		done
+		cat "$dir/sets.nft" "$dir/elems.nft"
+		while IFS='|' read -r name kind type flags domains; do
+			[ "$kind" = 'resolver' ] || continue
+			old="$(grep "^${name}|" "$runDir/sets" 2>/dev/null)"
+			table_objects "$list" | grep -qxF "set $name" && [ "$old" = "${name}|${kind}|${type}|${flags}|${domains}" ] && \
+				cmp -s "$dir/set.$name" "$runDir/set.$name" && continue
+			echo "flush set $nftTable $name"
+			[ -s "$dir/set.$name" ] && echo "add element $nftTable $name { $(set_elements "$dir/set.$name") }"
+		done < "$dir/sets"
+		cat "$dir/rules.nft"
+		table_objects "$list" | while read -r kind name; do
+			[ "$kind" = 'set' ] && ! grep -q "^${name}|" "$dir/sets" && echo "delete set $nftTable $name"
+		done
+	} > "$dir/commit.nft"
+	nft -f "$dir/commit.nft" 2> "$dir/commit.err" || return 1
+	[ -n "$list" ] || tableCreated=1
+	cp "$dir/body.nft" "$dir/sets" "$runDir/"
+	rm -f "$runDir"/set.*
+	for name in "$dir"/set.*; do [ -e "$name" ] && cp "$name" "$runDir/"; done
+	table_list > "$runDir/nft.list"
+}
+
+commit_error() { grep 'Error' "$newDir/commit.err" | head -n 2 | tr '\n' ' '; }
+
+# A rule the kernel or nft rejects fails the whole transaction. The failing policy is found by
+# its comment, dropped with an error, and the rest is applied.
+commit_rules() {
+	local n=0 line c f t
+	build_body "$newDir"
+	while ! commit_nft; do
+		n=$((n + 1))
+		line="$(sed -n 's/^[^:]*commit\.nft:\([0-9]*\):.*/\1/p' "$newDir/commit.err" | head -n 1)"
+		c="$([ -n "$line" ] && sed -n "${line}p" "$newDir/commit.nft" | sed -n 's/.* comment "\([^"]*\)".*/\1/p')"
+		if [ -z "$c" ] || [ "$n" -gt 20 ]; then
+			add_error 'errorTryFailed' "nft: $(commit_error)"
+			return 1
+		fi
+		f=4; sed -n "${line}p" "$newDir/commit.nft" | grep -q 'meta nfproto ipv6' && f=6
+		add_error "errorPolicyProcessInsertionFailedIpv$f" "$c"
+		for t in pol nat; do
+			grep -vF -- "comment \"$c\"" "$newDir/$t.$f" > "$newDir/$t.$f.tmp"
+			mv "$newDir/$t.$f.tmp" "$newDir/$t.$f"
+		done
+		build_body "$newDir"
+	done
+}
+
+# Main-table routes other than the default (LAN, static, VPN subnets) win over the uplink
+# tables: "lookup main suppress_prefixlength" sits before the fwmark rules.
+rule_lines() {
+	local f="$1" iface mark tid prio rest r
+	echo "$((wan_ip_rules_priority - 255)) lookup main suppress_prefixlength $prefixlength"
+	while read -r iface mark tid prio rest; do
+		r="$(echo "$rest" | cut -d'|' -f$([ "$f" = 4 ] && echo 4 || echo 7))"
+		[ -n "$r" ] && echo "$prio fwmark ${mark}/${fw_mask} lookup $tid"
+	done < "$newDir/ifaces"
+}
+
+# Routes are replaced in place; new rules are added before stale ones are removed.
+commit_routing() {
+	local f iface mark tid prio rest r p spec
+	for f in 4 ${ipv6_enabled:+6}; do
+		while read -r iface mark tid prio rest; do
+			r="$(echo "$rest" | cut -d'|' -f$([ "$f" = 4 ] && echo 4 || echo 7))"
+			if [ -n "$r" ]; then
+				# shellcheck disable=SC2086
+				ip -$f route replace $r table "$tid" 2>/dev/null || add_error 'errorFailedSetup' "$iface: ip -$f route replace $r table $tid"
+			elif [ -n "$(ip -$f route show table "$tid" 2>/dev/null)" ]; then
+				ip -$f route flush table "$tid"
+			fi
+		done < "$newDir/ifaces"
+		rule_lines "$f" > "$newDir/rules.$f"
+		while read -r p spec; do
+			# shellcheck disable=SC2086
+			ip -$f rule add pref "$p" $spec 2>/dev/null
+		done < "$newDir/rules.$f"
+		[ -f "$runDir/rules.$f" ] && grep -vxF -f "$newDir/rules.$f" "$runDir/rules.$f" | while read -r p spec; do
+			# shellcheck disable=SC2086
+			ip -$f rule del pref "$p" $spec 2>/dev/null
+		done
+		cp "$newDir/rules.$f" "$runDir/rules.$f"
+	done
+}
+
+# Every rule in the pbr priority range; used on the first start and on stop.
+flush_rule_range() {
+	local f p lo="$((wan_ip_rules_priority - 255))" hi="$wan_ip_rules_priority"
+	for f in 4 6; do
+		ip -$f rule show 2>/dev/null | awk -F: -v lo="$lo" -v hi="$hi" '$1 >= lo && $1 <= hi {print $1}' | \
+			while read -r p; do ip -$f rule del pref "$p" 2>/dev/null; done
+	done
+}
+
+
+# conf-dir of each instance, from the config file the running dnsmasq was started with (-C)
+dnsmasq_confdirs() {
+	_inst() {
+		local cfg="$1" file dir
+		if [ "$resolver_instance" = '*' ] || str_contains_word "$resolver_instance" "$cfg" || \
+			str_contains_word "$resolver_instance" "$idx"; then
+			file="$(echo "$svc" | jsonfilter -e "@.dnsmasq.instances['${cfg}'].command" 2>/dev/null | \
+				awk '{gsub(/\\\//, "/"); gsub(/[][",]/, " "); for (i = 1; i <= NF; i++) if ($i == "-C") {print $(i+1); exit}}')"
+			dir=
+			[ -n "$file" ] && [ -s "$file" ] && dir="$(awk -F= '/^conf-dir=/{split($2, a, ","); print a[1]; exit}' "$file")"
+			if [ -n "$dir" ]; then echo "$dir"; else add_warning 'warningDnsmasqInstanceNoConfdir' "$cfg"; fi
+		fi
+		idx=$((idx + 1))
+	}
+	local idx=0 svc
+	svc="$(ubus call service list '{"name":"dnsmasq"}' 2>/dev/null)"
+	config_load 'dhcp'
+	config_foreach _inst 'dnsmasq'
+}
+
+commit_dnsmasq() {
+	local dirs= d changed=
+	[ "$resolver_set" = 'dnsmasq.nftset' ] && [ -s "$newDir/dnsmasq" ] && dirs="$(dnsmasq_confdirs | sort -u)"
+	for d in $(cat "$runDir/dnsmasq.dirs" 2>/dev/null); do
+		echo "$dirs" | grep -qxF "$d" && continue
+		[ -e "${d:?}/${packageName:?}" ] && rm -f "${d:?}/${packageName:?}" && changed=1
+	done
+	for d in $dirs; do
+		cmp -s "$newDir/dnsmasq" "$d/$packageName" && continue
+		mkdir -p "$d" && cp "$newDir/dnsmasq" "$d/$packageName" && changed=1
+	done
+	echo "$dirs" | grep . > "$runDir/dnsmasq.dirs"
+	# a SIGHUP does not re-read nftset= lines
+	[ -n "$changed" ] && /etc/init.d/dnsmasq restart >/dev/null 2>&1
+	return 0
+}
+
+# dnsmasq fills a resolver set only from answers it gives; asking it once for every domain
+# covers clients that already hold the address in their own cache.
+prime_resolver_sets() {
+	local name kind type family domains doms=
+	while IFS='|' read -r name kind type family domains; do
+		[ "$kind" = 'resolver' ] && doms="$doms $domains"
+	done < "$newDir/sets"
+	[ -n "$doms" ] || return 0
+	( for d in $(echo "$doms" | tr ' ' '\n' | sort -u); do resolveip -t 2 "$d"; done ) >/dev/null 2>&1 9>&- &
+}
+
+run_user_files() {
+	_user() {
+		local en path
+		config_get_bool en "$1" 'enabled' '0'
+		config_get path "$1" 'path'
+		[ "$en" = 1 ] || return 0
+		if [ ! -s "$path" ]; then add_error 'errorUserFileNotFound' "$path"; return 0; fi
+		# shellcheck disable=SC1090
+		( . "$path" ) >/dev/null 2>&1 9>&- || add_error 'errorUserFileRunning' "$path"
+	}
+	config_load "$packageName"
+	config_foreach _user 'include'
+}
+
+
+json_add_gateways() {
+	local iface mark tid prio rest up dev gw4 r4 dev6 gw6 r6 defdev
+	# the default gateway is the device of the preferred (first listed) default route, as in upstream is_default_dev
+	defdev="$(ip -4 route show default 2>/dev/null | sed -n '1s/.* dev \([^ ]*\).*/\1/p')"
+	json_add_array 'gateways'
+	[ -s "$newDir/ifaces" ] && while read -r iface mark tid prio rest; do
+		IFS='|' read -r up dev gw4 r4 dev6 gw6 r6 <<-EOT
+		$rest
+		EOT
+		json_add_object ''
+		json_add_string 'name' "$iface"
+		json_add_boolean 'up' "$up"
+		json_add_string 'device_ipv4' "$dev"
+		json_add_string 'gateway_ipv4' "$gw4"
+		json_add_string 'route_ipv4' "$r4"
+		json_add_string 'device_ipv6' "$dev6"
+		json_add_string 'gateway_ipv6' "$gw6"
+		json_add_string 'route_ipv6' "$r6"
+		json_add_boolean 'default' "$([ -n "$dev" ] && [ "$dev" = "$defdev" ] && echo 1 || echo 0)"
+		json_add_string 'table_id' "$tid"
+		json_add_string 'mark' "$mark"
+		json_add_string 'priority' "$prio"
+		json_close_object
+	done < "$newDir/ifaces"
+	json_close_array
+}
+
+json_add_messages() {
+	local key="$1" file="$2" id extra
+	json_add_array "$key"
+	[ -s "$file" ] && while IFS='|' read -r id extra; do
+		json_add_object ''
+		json_add_string 'id' "$id"
+		json_add_string 'extra' "$extra"
+		json_add_string 'text' "$(get_text "$id")"
+		json_close_object
+	done < "$file"
+	json_close_array
+}
+
+
+new_stage() { newDir="$runDir/$1"; rm -rf "${newDir:?}"; mkdir -p "$newDir"; }
+
+# Rebuilds everything, or ($1 = interface) only the uplink part: policies do not depend on
+# interface state and are reused from the previous run.
+apply() {
+	local iface_only="$1"
+	compile_interfaces
+	if [ -n "$iface_only" ] && [ -s "$runDir/compiled.tar" ]; then
+		tar -xf "$runDir/compiled.tar" -C "$newDir"
+	else
+		iface_only=
+		compile_policies
+		(cd "$newDir" && tar -cf "$runDir/compiled.tar" pol.4 pol.6 nat.4 nat.6 user.4 user.6 sets dnsmasq $(ls set.* 2>/dev/null))
+	fi
+	[ -f "$runDir/rules.4" ] || flush_rule_range
+	commit_routing
+	commit_rules || return 1
+	[ -z "$iface_only" ] && commit_dnsmasq
+	# a new table (first start, or after a firewall flush) has empty resolver and user sets
+	if [ -z "$iface_only" ] || [ -n "$tableCreated" ]; then
+		prime_resolver_sets
+		is_include_enabled && run_user_files
+	fi
+	ip route flush cache 2>/dev/null
+	return 0
+}
+
+boot() {
+	config_load "$packageName"
+	config_get_bool enabled 'config' 'enabled' '0'
+	[ "$enabled" = '1' ] || return 0
+	# Start now: an uplink that is not up yet gets its route from the interface trigger later.
+	rc_procd start_service
+}
+
+on_interface_reload() {
+	[ -e "$packageLockFile" ] || return 0
+	rc_procd start_service 'on_interface_reload' "$1"
+}
+
+start_service() {
+	local param="$1" iface="$2" vres
+	load_package_config
+	enumerate_uplinks
+	exec 9>"$runLockFile"; flock 9
+	load_validate_config >/dev/null 2>&1; vres=$?
+	mkdir -p "$runDir"
+	new_stage new
+	[ "$param" = 'on_interface_reload' ] || iface=
+	if [ "$enabled" != '1' ]; then
+		add_error 'errorServiceDisabled' "$packageName"
+	elif [ "$vres" != '0' ]; then
+		add_error 'errorConfigValidation' "$packageConfigFile"
+	elif ! command -v nft >/dev/null; then
+		add_error 'errorNoIptables' 'nft'
+	elif check_marks; then
+		# mwan3 runs on iptables-nft: its hook chain is in table ip mangle
+		nft list chain ip mangle mwan3_hook >/dev/null 2>&1 && mwan3Running=1
+		[ -n "$mwan3Running" ] && [ "$wan_ip_rules_priority" -ge 1000 ] && add_warning 'warningMwan3Priority' "$wan_ip_rules_priority"
+		apply "$iface" && touch "$packageLockFile"
+	fi
+	procd_open_instance 'main'
+	procd_set_param command /bin/true
+	procd_open_data
+	json_add_gateways
+	json_add_object 'status'
+	json_add_string 'version' "$PKG_VERSION"
+	json_add_boolean 'running' "$(is_running && echo 1 || echo 0)"
+	json_add_boolean 'mwan3' "${mwan3Running:-0}"
+	json_add_string 'resolver_set' "$resolver_set"
+	json_add_string 'mode' "$([ "$strict_enforcement" = '1' ] && echo strict || echo fallback)"
+	json_add_messages 'errors' "$newDir/errors"
+	json_add_messages 'warnings' "$newDir/warnings"
+	json_close_object
+	procd_close_data
+	procd_close_instance
+	[ -s "$newDir/errors" ] || log "$serviceName (nft mode) started with gateways: $(echo $ifaceList)${iface:+ (reload of $iface)}"
+	rm -rf "${newDir:?}"
+}
+
+service_triggers() {
+	local n
+	# shellcheck disable=SC2034
+	PROCD_RELOAD_DELAY=$(( ${procd_reload_delay:-0} * 1000 ))
+	procd_open_validate
+		load_validate_config
+		load_validate_policy
+		load_validate_dns_policy
+		load_validate_include
+	procd_close_validate
+	procd_open_trigger
+		procd_add_config_trigger 'config.change' "$packageName" "/etc/init.d/${packageName}" reload
+		procd_add_config_trigger 'config.change' 'network' "/etc/init.d/${packageName}" reload
+		# uplinks come from masquerading zones; also the way back after a firewall stop (fw4 flush)
+		procd_add_config_trigger 'config.change' 'firewall' "/etc/init.d/${packageName}" reload
+		for n in $ifaceList; do
+			procd_add_interface_trigger 'interface.*' "$n" "/etc/init.d/${packageName}" on_interface_reload "$n"
+		done
+		# the IPv6 route of the wan uplink comes from wan6, which often comes up later
+		[ -n "$ipv6_enabled" ] && str_contains_word "$ifaceList" "$procd_wan_interface" && \
+			procd_add_interface_trigger 'interface.*' "$procd_wan6_interface" "/etc/init.d/${packageName}" on_interface_reload "$procd_wan_interface"
+	procd_close_trigger
+	return 0
+}
+
+stop_service() {
+	local t changed=
+	exec 9>"$runLockFile"; flock 9
+	load_package_config
+	nft list table $nftTable >/dev/null 2>&1 && nft delete table $nftTable
+	is_integer "$wan_ip_rules_priority" && flush_rule_range
+	for t in $(awk -v p="${ipTablePrefix}_" 'index($2, p) == 1 {print $1}' "$rtTablesFile"); do
+		ip -4 route flush table "$t" 2>/dev/null
+		ip -6 route flush table "$t" 2>/dev/null
+	done
+	grep -q " ${ipTablePrefix}_" "$rtTablesFile" && sed -i "/ ${ipTablePrefix}_/d" "$rtTablesFile"
+	for t in $(cat "$runDir/dnsmasq.dirs" 2>/dev/null); do
+		[ -e "${t:?}/${packageName:?}" ] && rm -f "${t:?}/${packageName:?}" && changed=1
+	done
+	[ -n "$changed" ] && /etc/init.d/dnsmasq restart >/dev/null 2>&1
+	rm -rf "${runDir:?}" "${packageLockFile:?}"
+	ip route flush cache 2>/dev/null
+	log "$serviceName (nft mode) stopped"
+}
+
+version() { echo "$PKG_VERSION"; }
+
+status_service() {
+	local f t
+	echo "$serviceName: $(is_running && echo running || echo stopped)"
+	ubus call service list "{\"name\":\"${packageName}\"}" 2>/dev/null | jsonfilter -e '@.pbr.instances.main.data' 2>/dev/null
+	echo "== nft list table $nftTable"
+	nft list table $nftTable 2>/dev/null
+	for f in 4 6; do
+		echo "== ip -$f rule"
+		ip -$f rule show
+	done
+	for t in $(cat "$runDir/dnsmasq.dirs" 2>/dev/null); do echo "== $t/$packageName"; cat "$t/$packageName"; done
+}

@@ -1,0 +1,188 @@
+// rpcd backend of luci-app-pbr (pbr 1.1.6, nftables backend).
+
+'use strict';
+
+import { access, popen, readfile } from 'fs';
+import { cursor } from 'uci';
+import { connect } from 'ubus';
+import { init_action, init_enabled } from 'luci.sys';
+
+const INIT = '/etc/init.d/pbr';
+// start/stop/restart/reload run detached: they can take longer than the
+// rpcd/uhttpd request timeouts and would block rpcd meanwhile.
+const ACTION_PID = '/var/run/luci-pbr.pid';
+
+function ubus_call(object, method, args) {
+	const conn = connect();
+	if (!conn)
+		return null;
+	const res = conn.call(object, method, args ?? {});
+	conn.disconnect();
+	return res;
+}
+
+function to_list(v) {
+	if (type(v) == 'array')
+		return v;
+	return v ? filter(split(v, /[ \t]+/), length) : [];
+}
+
+function starts(s, p) { return index(s, p) == 0; }
+function ends(s, p) { return length(s) >= length(p) && substr(s, length(s) - length(p)) == p; }
+
+// "<pid> <action>" of the detached init script run, or null when none is running.
+function current_action() {
+	const m = match(trim(readfile(ACTION_PID) ?? ''), /^([0-9]+) ([a-z]+)$/);
+	return (m && access(`/proc/${m[1]}`)) ? m[2] : null;
+}
+
+function package_version() {
+	for (let line in split(readfile('/usr/lib/opkg/info/pbr.control') ?? '', '\n'))
+		if (starts(line, 'Version: '))
+			return substr(line, 9);
+	return null;
+}
+
+function default_gateway(routes, target) {
+	for (let r in routes ?? [])
+		if (r.target == target && r.mask == 0)
+			return r.nexthop;
+	return null;
+}
+
+// Uplink rules of the pbr init script (is_wan, is_wan6, is_tunnel, uplink_zone_members,
+// is_supported_interface); wan6 is routed together with wan and is never a policy target.
+function classify(name, s, wan4, wan6, zones) {
+	const proto = s.proto ?? '', dev = s.device ?? '';
+	if (name == wan6 || starts(name, 'wan6') || ends(name, 'wan6'))
+		return 'wan6';
+	if (name == wan4 || (starts(name, 'wan') && !starts(name, 'wan6')) || ends(name, 'wan'))
+		return 'wan';
+	if (proto == 'wireguard' ? !s.listen_port :
+	    (starts(proto, 'l2tp') || proto in [ 'pptp', 'openconnect', 'dslite', 'vpnc', 'softether' ] ||
+	     starts(dev, 'tun') || starts(dev, 'tap') || starts(dev, 'vpn_') || starts(dev, 'tailscale')))
+		return 'vpn';
+	if (name in zones)
+		return 'zone';
+	return 'other';
+}
+
+const methods = {
+	getStatus: {
+		call: function() {
+			// status published by the pbr init script in its procd instance data
+			const inst = ubus_call('service', 'list', { name: 'pbr' })?.pbr?.instances?.main;
+			const data = inst?.data ?? {};
+			const st = data.status ?? {};
+			const pkg = package_version();
+			const msg = (list) => map(list ?? [], (m) => ({ id: m.id, extra: m.extra ?? '', text: m.text ?? '' }));
+
+			return {
+				installed: pkg != null && access(INIT) == true,
+				version: st.version ?? pkg,
+				boot: access(INIT) == true && init_enabled('pbr'),
+				running: st.running === true,
+				action: current_action(),
+				gateways: map(data.gateways ?? [], (g) => ({
+					name: g.name,
+					device: g.device_ipv4,
+					gateway: g.gateway_ipv4,
+					default: !!g.default
+				})),
+				errors: msg(st.errors),
+				warnings: msg(st.warnings)
+			};
+		}
+	},
+
+	getInterfaces: {
+		call: function() {
+			const uci = cursor();
+			const cfg = uci.get_all('pbr', 'config') ?? {};
+			const wan4 = cfg.procd_wan_interface ?? 'wan';
+			const wan6 = cfg.procd_wan6_interface ?? 'wan6';
+			const supported = to_list(cfg.supported_interface);
+			const ignored = to_list(cfg.ignored_interface);
+			const zones = [];
+			const state = {};
+			const out = [];
+
+			uci.foreach('firewall', 'zone', (z) => {
+				if (z.name == 'wan' || z.masq == '1')
+					push(zones, ...to_list(z.network));
+			});
+			for (let i in ubus_call('network.interface', 'dump')?.interface ?? [])
+				state[i.interface] = i;
+
+			uci.foreach('network', 'interface', (s) => {
+				const name = s['.name'];
+				if (name == 'loopback')
+					return;
+				const st = state[name] ?? {};
+				const kind = classify(name, s, wan4, wan6, zones);
+				const target = kind != 'wan6' && (name in supported || (!(name in ignored) && kind != 'other'));
+
+				push(out, {
+					name, kind, target,
+					proto: s.proto ?? st.proto ?? 'none',
+					device: st.l3_device ?? st.device ?? s.device ?? '',
+					up: !!st.up,
+					gateway: default_gateway(st.route, '0.0.0.0'),
+					gateway6: default_gateway(st.route, '::')
+				});
+			});
+
+			if (cfg.webui_show_ignore_target == '1')
+				push(out, { name: 'ignore', kind: 'ignore', target: true });
+
+			return { interfaces: out };
+		}
+	},
+
+	getPlatform: {
+		call: function() {
+			let dnsmasq = '';
+
+			if (access('/usr/sbin/dnsmasq')) {
+				const fd = popen('/usr/sbin/dnsmasq --version 2>/dev/null');
+				dnsmasq = fd?.read('all') ?? '';
+				fd?.close();
+			}
+
+			return {
+				// same test as dnsmasq_has_nftset of the init script
+				dnsmasq_nftset: index(dnsmasq, ' nftset') >= 0
+			};
+		}
+	},
+
+	setInitAction: {
+		args: { action: 'action' },
+		call: function(req) {
+			const action = req.args?.action;
+
+			if (!access(INIT))
+				return { error: 'not-installed' };
+
+			switch (action) {
+			case 'enable':
+			case 'disable':
+				return { result: init_action('pbr', action) == 0 };
+
+			case 'start':
+			case 'stop':
+			case 'restart':
+			case 'reload':
+				if (current_action())
+					return { error: 'busy' };
+				system(`(env -i ${INIT} ${action}; rm -f ${ACTION_PID}) </dev/null >/dev/null 2>&1 & echo "$! ${action}" > ${ACTION_PID}`);
+				return { result: true };
+
+			default:
+				return { error: 'invalid-action' };
+			}
+		}
+	}
+};
+
+return { 'luci.pbr': methods };
