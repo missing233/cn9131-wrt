@@ -1,0 +1,30 @@
+netfilter: conntrack: size the table for the XGS136 by default
+
+The vendor firmware loads nf_conntrack with hashsize=1048576
+nf_conntrack_max=6553600; the NPU fast path keeps one conntrack entry per
+offloaded flow, so this also caps hardware-forwarded connections. OpenWrt
+loads the module without parameters and the RAM heuristic gives 262144.
+
+Use the vendor sizing when no hashsize parameter is given. The module
+parameters and the nf_conntrack_buckets / nf_conntrack_max sysctls keep
+their meaning.
+
+--- a/net/netfilter/nf_conntrack_core.c
++++ b/net/netfilter/nf_conntrack_core.c
+@@ -2796,6 +2796,16 @@
+ 	for (i = 0; i < CONNTRACK_LOCKS; i++)
+ 		spin_lock_init(&nf_conntrack_locks[i]);
+ 
++	/* XGS136 default when loaded without parameters: the NPU fast path
++	 * keeps one conntrack entry per offloaded flow, so the table follows
++	 * the product's connection capacity (SFOS: hashsize=1048576
++	 * nf_conntrack_max=6553600), not the RAM-based heuristic below.
++	 */
++	if (!nf_conntrack_htable_size) {
++		nf_conntrack_htable_size = 1048576;
++		nf_conntrack_max = 6553600;
++	}
++
+ 	if (!nf_conntrack_htable_size) {
+ 		nf_conntrack_htable_size
+ 			= (((nr_pages << PAGE_SHIFT) / 16384)

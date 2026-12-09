@@ -1,0 +1,23 @@
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 18:00:00 +0000
+Subject: [PATCH] fs: export emergency_sync() for modules
+
+The NPU host driver (mv_giu_drv) restarts the system when the NPU has
+reset on its own. Under the PCIe error storm of the dead link the ordered
+reboot can stall in user space until the forced restart 30 s later, so the
+driver queues the kernel's emergency sync first. It runs in a kernel work
+item and needs no user space.
+---
+ fs/sync.c | 1 +
+ 1 file changed, 1 insertion(+)
+
+--- a/fs/sync.c
++++ b/fs/sync.c
+@@ -142,6 +142,7 @@
+ 		schedule_work(work);
+ 	}
+ }
++EXPORT_SYMBOL_GPL(emergency_sync);
+ 
+ /*
+  * sync a single super

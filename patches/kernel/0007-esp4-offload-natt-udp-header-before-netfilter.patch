@@ -1,0 +1,56 @@
+esp4: offload: show NAT-T UDP header to netfilter
+
+On the crypto offload path esp4_gso_encap leaves protocol 50 and an
+unwritten UDP slot; the UDP header is built in esp_xmit, after netfilter,
+so rules see ESP instead of UDP 4500. Write the UDP header (ports, current
+length, zero checksum) and protocol UDP in esp4_gso_encap;
+esp_output_udp_encap rewrites it with the final length.
+
+--- a/net/ipv4/esp4_offload.c
++++ b/net/ipv4/esp4_offload.c
+@@ -123,10 +123,28 @@
+ 	skb_push(skb, -skb_network_offset(skb));
+ #ifdef CONFIG_SFOS_XFRM_OFFLOAD
+ 	esph = get_esp_hdr(x, skb);
++	/* Netfilter runs before esp_xmit builds the UDP encapsulation: show it
++	 * the software path's outer header; esp_xmit rewrites it. */
++	if (x->encap) {
++		struct udphdr *uh = (struct udphdr *)ip_esp_hdr(skb);
++
++		uh->source = x->encap->encap_sport;
++		uh->dest = x->encap->encap_dport;
++		uh->len = htons(skb->len - skb_transport_offset(skb));
++		uh->check = 0;
++		if (x->encap->encap_type == UDP_ENCAP_ESPINUDP_NON_IKE) {
++			__be32 *udpdata32 = (__be32 *)(uh + 1);
++
++			udpdata32[0] = udpdata32[1] = 0;
++		}
++		*skb_mac_header(skb) = IPPROTO_UDP;
++	} else {
++		*skb_mac_header(skb) = IPPROTO_ESP;
++	}
+ #else
+ 	esph = ip_esp_hdr(skb);
+-#endif
+ 	*skb_mac_header(skb) = IPPROTO_ESP;
++#endif
+ 
+ 	esph->spi = x->id.spi;
+ 	esph->seq_no = htonl(XFRM_SKB_CB(skb)->seq.output.low);
+--- a/net/ipv4/af_inet.c
++++ b/net/ipv4/af_inet.c
+@@ -1389,6 +1389,13 @@
+ 
+ 	id = ntohs(iph->id);
+ 	proto = iph->protocol;
++#ifdef CONFIG_SFOS_XFRM_OFFLOAD
++	/* ESP in UDP on the crypto offload path: esp4_gso_encap has already
++	 * made the outer header UDP, the segmentation is still ESP's.
++	 */
++	if (proto == IPPROTO_UDP && skb_shinfo(skb)->gso_type & SKB_GSO_ESP)
++		proto = IPPROTO_ESP;
++#endif
+ 
+ 	/* Warning: after this point, iph might be no longer valid */
+ 	if (unlikely(!pskb_may_pull(skb, ihl)))

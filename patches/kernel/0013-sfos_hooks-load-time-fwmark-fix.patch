@@ -1,0 +1,108 @@
+sfos_hooks: keep a local packet's own fwmark (load-time code fix)
+
+The vendor sfos_hooks module (closed, kmod-misc) clears the low 16 bits of skb->mark in its
+LOCAL_OUT hook before mangle, so SO_MARK, ping -m and raw-table marks are lost. A built-in
+module notifier writes three fix blocks into check_update_sfos_mark_localout() while the module
+is COMING, after checking the vendor bytes, and reads them back. Another build is left alone and
+reported; a failed readback refuses the load.
+
+diff -Nru a/net/netfilter/Makefile b/net/netfilter/Makefile
+--- a/net/netfilter/Makefile
++++ b/net/netfilter/Makefile
+@@ -261,3 +261,6 @@
+ 
+ # lwtunnel
+ obj-$(CONFIG_LWTUNNEL) += nf_hooks_lwtunnel.o
++
++# load-time code fix for the vendor sfos_hooks module
++obj-$(CONFIG_SFOS_HOOKS) += sfos/sfos_hooks/fix.o
+diff -Nru a/net/netfilter/sfos/sfos_hooks/fix.c b/net/netfilter/sfos/sfos_hooks/fix.c
+--- a/net/netfilter/sfos/sfos_hooks/fix.c
++++ b/net/netfilter/sfos/sfos_hooks/fix.c
+@@ -0,0 +1,86 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Load-time code fix for the vendor sfos_hooks module.
++ *
++ * check_update_sfos_mark_localout() (LOCAL_OUT, priority -199) replaces the low 16 bits of
++ * skb->mark with the ct mark or the ingress gateway mark. Fixed, a non-zero low half is kept
++ * unless the packet is xfrm-transformed. Written while the module is COMING, only over the
++ * vendor bytes, and read back. Details: patches/sfos_hooks/.
++ */
++#include <linux/init.h>
++#include <linux/module.h>
++#include <linux/string.h>
++#include <asm/text-patching.h>
++
++#define FIX_MOD "sfos_hooks"
++#define FIX_SYM FIX_MOD ":check_update_sfos_mark_localout"
++#define FIX_NAME "sfos_hooks"
++
++/* A release build reports a failure in one line; -DXGS_VERBOSE keeps the detail. */
++#ifdef XGS_VERBOSE
++#define fix_err(err, fmt, ...)	pr_err(fmt, ##__VA_ARGS__)
++#define fix_info(fmt, ...)	pr_info(fmt, ##__VA_ARGS__)
++#else
++#define fix_err(err, fmt, ...)	pr_err("npu: %s failed to start (%d)\n", FIX_NAME, err)
++#define fix_info(fmt, ...)	no_printk(fmt, ##__VA_ARGS__)
++#endif
++
++static const struct fix_block {
++	unsigned int off, len;	/* from the function start */
++	const u8 *old, *new;
++} fix_blocks[] = {
++	{ /* orig/reply decision and store */
++		.off = 0x34, .len = 53,
++		.old = (const u8[]){ 0x83, 0xfd, 0x02, 0x77, 0x35, 0x8b, 0x83, 0xa0, 0x00, 0x00, 0x00, 0x41, 0x8b, 0x94, 0x24, 0xa8, 0x00, 0x00, 0x00, 0x89, 0xc1, 0x81, 0xe1, 0x00, 0xf0, 0x00, 0x00, 0x81, 0xf9, 0x00, 0x10, 0x00, 0x00, 0x0f, 0x84, 0xb4, 0x00, 0x00, 0x00, 0x66, 0x31, 0xc0, 0x0f, 0xb7, 0xd2, 0x09, 0xd0, 0x89, 0x83, 0xa0, 0x00, 0x00, 0x00 },
++		.new = (const u8[]){ 0x83, 0xfd, 0x02, 0x8b, 0x83, 0xa0, 0x00, 0x00, 0x00, 0x77, 0x2f, 0x41, 0x8b, 0x94, 0x24, 0xa8, 0x00, 0x00, 0x00, 0x66, 0x85, 0xc0, 0x74, 0x16, 0xf6, 0x43, 0x3c, 0x04, 0x75, 0x10, 0xf6, 0x43, 0x38, 0x01, 0x75, 0x0a, 0x83, 0xfd, 0x02, 0x77, 0x0c, 0xe9, 0xad, 0x00, 0x00, 0x00, 0x66, 0x89, 0x93, 0xa0, 0x00, 0x00, 0x00 },
++	},
++	{ /* reply: inmark into edx, join the decision */
++		.off = 0x6e, .len = 22,
++		.old = (const u8[]){ 0x49, 0x8b, 0x84, 0x24, 0xb0, 0x00, 0x00, 0x00, 0x0f, 0xb7, 0x80, 0x9e, 0x00, 0x00, 0x00, 0x66, 0x89, 0x83, 0xa0, 0x00, 0x00, 0x00 },
++		.new = (const u8[]){ 0x49, 0x8b, 0x94, 0x24, 0xb0, 0x00, 0x00, 0x00, 0x0f, 0xb7, 0x92, 0x9e, 0x00, 0x00, 0x00, 0xeb, 0xc8, 0x0f, 0x1f, 0x44, 0x00, 0x00 },
++	},
++	{ /* DGD probe test moved after the xfrm test */
++		.off = 0x10f, .len = 20,
++		.old = (const u8[]){ 0xf6, 0x43, 0x3c, 0x04, 0x0f, 0x85, 0x42, 0xff, 0xff, 0xff, 0xf6, 0x43, 0x38, 0x01, 0x0f, 0x85, 0x38, 0xff, 0xff, 0xff },
++		.new = (const u8[]){ 0x88, 0xe1, 0x80, 0xe1, 0xf0, 0x80, 0xf9, 0x10, 0x0f, 0x85, 0x4c, 0xff, 0xff, 0xff, 0x66, 0x0f, 0x1f, 0x44, 0x00, 0x00 },
++	},
++};
++
++static int sfos_hooks_fix(struct notifier_block *nb, unsigned long state, void *data)
++{
++	struct module *mod = data;
++	unsigned long fn;
++	unsigned int i;
++
++	if (state != MODULE_STATE_COMING || strcmp(mod->name, FIX_MOD))
++		return NOTIFY_DONE;
++	fn = module_kallsyms_lookup_name(FIX_SYM);
++	if (!fn) {
++		fix_err(-ENOENT, FIX_MOD ": %s not found, local fwmark fix not applied\n", FIX_SYM);
++		return NOTIFY_DONE;
++	}
++	for (i = 0; i < ARRAY_SIZE(fix_blocks); i++)
++		if (memcmp((void *)fn + fix_blocks[i].off, fix_blocks[i].old, fix_blocks[i].len)) {
++			fix_err(-ENOEXEC, FIX_MOD ": unknown build (block %u), local fwmark fix not applied\n", i);
++			return NOTIFY_DONE;
++		}
++	for (i = 0; i < ARRAY_SIZE(fix_blocks); i++)
++		text_poke_copy((void *)fn + fix_blocks[i].off, fix_blocks[i].new, fix_blocks[i].len);
++	for (i = 0; i < ARRAY_SIZE(fix_blocks); i++)
++		if (memcmp((void *)fn + fix_blocks[i].off, fix_blocks[i].new, fix_blocks[i].len)) {
++			fix_err(-EIO, FIX_MOD ": local fwmark fix readback failed (block %u)\n", i);
++			return notifier_from_errno(-EIO);	/* refuse a half-written module */
++		}
++	fix_info(FIX_MOD ": local fwmark fix applied\n");
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block sfos_hooks_fix_nb = {
++	.notifier_call = sfos_hooks_fix,
++};
++
++static int __init sfos_hooks_fix_init(void)
++{
++	return register_module_notifier(&sfos_hooks_fix_nb);
++}
++core_initcall(sfos_hooks_fix_init);

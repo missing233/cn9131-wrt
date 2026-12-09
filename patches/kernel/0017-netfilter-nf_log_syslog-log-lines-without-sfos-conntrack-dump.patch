@@ -1,0 +1,48 @@
+netfilter: nf_log_syslog: log lines without the SFOS conntrack dump
+
+The vendor configuration enables CONFIG_SFOS_NF_LOG_CT, which appends about
+800 bytes of SFOS connection state (web/app filter ids, hotspot user ids,
+microflow ids, ...) to every IPv4/IPv6 LOG line. That exposes vendor
+internals in dmesg/logread and makes each line about 1 KB on the 38400 baud
+console. Drop the call so the module logs what upstream 6.6 logs. The module
+no longer imports sfos_print_ct and so no longer depends on nf_conntrack;
+CONFIG_SFOS_NF_LOG_CT stays set and affects nothing else.
+
+--- a/net/netfilter/nf_log_syslog.c
++++ b/net/netfilter/nf_log_syslog.c
+@@ -22,9 +22,6 @@
+ #include <linux/netfilter_ipv6.h>
+ #include <linux/netfilter/xt_LOG.h>
+ #include <net/netfilter/nf_log.h>
+-#if defined CONFIG_SFOS_NF_LOG_CT
+-#include <linux/netfilter/sfos/nf_conntrack_log.h>
+-#endif
+ 
+ static const struct nf_loginfo default_loginfo = {
+ 	.type	= NF_LOG_TYPE_LOG,
+@@ -856,12 +853,6 @@
+ 
+ 	dump_ipv4_packet(net, m, loginfo, skb, skb_network_offset(skb));
+ 
+-#if defined CONFIG_SFOS_NF_LOG_CT
+-	char ct_buf[CT_BUFFER_SIZE] = {0};
+-
+-	sfos_nf_log_ct(skb, m, ct_buf, sizeof(ct_buf));
+-#endif
+-
+ 	nf_log_buf_close(m);
+ }
+ 
+@@ -897,12 +888,6 @@
+ 
+ 	dump_ipv6_packet(net, m, loginfo, skb, skb_network_offset(skb), 1);
+ 
+-#if defined CONFIG_SFOS_NF_LOG_CT
+-	char ct_buf[CT_BUFFER_SIZE] = {0};
+-
+-	sfos_nf_log_ct(skb, m, ct_buf, sizeof(ct_buf));
+-#endif
+-
+ 	nf_log_buf_close(m);
+ }
+ 

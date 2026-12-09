@@ -1,0 +1,133 @@
+--- a/include/net/ip6_fib.h
++++ b/include/net/ip6_fib.h
+@@ -74,9 +74,6 @@
+ 	struct fib6_node __rcu	*parent;
+ 	struct fib6_node __rcu	*left;
+ 	struct fib6_node __rcu	*right;
+-#ifdef CONFIG_IPV6_SUBTREES
+-	struct fib6_node __rcu	*subtree;
+-#endif
+ 	struct fib6_info __rcu	*leaf;
+ 
+ 	__u16			fn_bit;		/* bit key */
+@@ -84,6 +81,11 @@
+ 	int			fn_sernum;
+ 	struct fib6_info __rcu	*rr_ptr;
+ 	struct rcu_head		rcu;
++#ifdef CONFIG_IPV6_SUBTREES
++	/* Appended: vmlinux reads fn_sernum at offset 0x24 through fib6_info,
++	 * every existing field keeps its offset. */
++	struct fib6_node __rcu	*subtree;
++#endif
+ };
+ 
+ struct fib6_gc_args {
+@@ -104,19 +106,23 @@
+ 
+ #else
+ 
++/* Global, not per netns, so struct netns_ipv6 and struct net keep the vendor
++ * layout: source routes in any netns make every netns use the src-aware
++ * input path. */
++extern atomic_t xgs_fib6_routes_require_src;
+ static inline bool fib6_routes_require_src(const struct net *net)
+ {
+-	return net->ipv6.fib6_routes_require_src > 0;
++	return atomic_read(&xgs_fib6_routes_require_src) > 0;
+ }
+ 
+ static inline void fib6_routes_require_src_inc(struct net *net)
+ {
+-	net->ipv6.fib6_routes_require_src++;
++	atomic_inc(&xgs_fib6_routes_require_src);
+ }
+ 
+ static inline void fib6_routes_require_src_dec(struct net *net)
+ {
+-	net->ipv6.fib6_routes_require_src--;
++	atomic_dec(&xgs_fib6_routes_require_src);
+ }
+ 
+ #define FIB6_SUBTREE(fn)	(rcu_dereference_protected((fn)->subtree, 1))
+--- a/include/net/ip6_route.h
++++ b/include/net/ip6_route.h
+@@ -238,7 +238,9 @@
+ 	sk_setup_caps(sk, dst);
+ 	np->daddr_cache = daddr;
+ #ifdef CONFIG_IPV6_SUBTREES
+-	np->saddr_cache = saddr;
++	/* all in-tree callers pass NULL or &np->saddr */
++	WARN_ON_ONCE(saddr && saddr != &np->saddr);
++	np->saddr_cache_set = (saddr == &np->saddr);
+ #endif
+ }
+ 
+--- a/include/net/netns/ipv6.h
++++ b/include/net/netns/ipv6.h
+@@ -82,9 +82,7 @@
+ #ifdef CONFIG_IPV6_MULTIPLE_TABLES
+ 	bool			fib6_has_custom_rules;
+ 	unsigned int		fib6_rules_require_fldissect;
+-#ifdef CONFIG_IPV6_SUBTREES
+-	unsigned int		fib6_routes_require_src;
+-#endif
++	/* fib6_routes_require_src is global, in ip6_fib.c */
+ 	struct rt6_info         *ip6_prohibit_entry;
+ 	struct rt6_info         *ip6_blk_hole_entry;
+ 	struct fib6_table       *fib6_local_tbl;
+--- a/include/linux/ipv6.h
++++ b/include/linux/ipv6.h
+@@ -207,9 +207,7 @@
+ 	struct in6_addr 	saddr;
+ 	struct in6_pktinfo	sticky_pktinfo;
+ 	const struct in6_addr		*daddr_cache;
+-#ifdef CONFIG_IPV6_SUBTREES
+-	const struct in6_addr		*saddr_cache;
+-#endif
++	/* saddr_cache pointer replaced by the saddr_cache_set bit below */
+ 
+ 	__be32			flow_label;
+ 	__u32			frag_size;
+@@ -267,7 +265,7 @@
+ 	                        sndflow:1,
+ 				repflow:1,
+ 				pmtudisc:3,
+-				padding:1,	/* 1 bit hole */
++				saddr_cache_set:1,	/* in a former 1-bit hole; saddr_cache == &np->saddr */
+ 				srcprefs:3,	/* 001: prefer temporary address
+ 						 * 010: prefer public address
+ 						 * 100: prefer care-of address
+--- a/net/ipv6/ip6_output.c
++++ b/net/ipv6/ip6_output.c
+@@ -1127,7 +1127,7 @@
+ 	 */
+ 	if (ip6_rt_check(&rt->rt6i_dst, &fl6->daddr, np->daddr_cache) ||
+ #ifdef CONFIG_IPV6_SUBTREES
+-	    ip6_rt_check(&rt->rt6i_src, &fl6->saddr, np->saddr_cache) ||
++	    ip6_rt_check(&rt->rt6i_src, &fl6->saddr, np->saddr_cache_set ? &np->saddr : NULL) ||
+ #endif
+ 	   (fl6->flowi6_oif && fl6->flowi6_oif != dst->dev->ifindex)) {
+ 		dst_release(dst);
+--- a/net/ipv6/ip6_fib.c
++++ b/net/ipv6/ip6_fib.c
+@@ -35,6 +35,9 @@
+ 
+ #include <net/ip_fib.h>
+ #include <net/ip6_fib.h>
++
++/* see include/net/ip6_fib.h */
++atomic_t xgs_fib6_routes_require_src = ATOMIC_INIT(0);
+ #include <net/ip6_route.h>
+ 
+ static struct kmem_cache *fib6_node_kmem __read_mostly;
+--- a/net/ipv6/route.c
++++ b/net/ipv6/route.c
+@@ -6592,7 +6592,7 @@
+ 			 ip6_template_metrics, true);
+ 	INIT_LIST_HEAD(&net->ipv6.ip6_blk_hole_entry->dst.rt_uncached);
+ #ifdef CONFIG_IPV6_SUBTREES
+-	net->ipv6.fib6_routes_require_src = 0;
++	/* global counter, nothing per netns */
+ #endif
+ #endif
+ 

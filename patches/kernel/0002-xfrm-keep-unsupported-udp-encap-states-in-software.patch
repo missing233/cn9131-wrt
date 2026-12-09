@@ -1,0 +1,51 @@
+xfrm: keep UDP-encapsulated states the device cannot carry in software
+
+The SFOS kernel allows crypto offload of ESPinUDP only for IPv4 and fails
+xfrm_dev_state_add() with -EINVAL for every other encapsulated state when
+the request carries XFRMA_OFFLOAD_DEV, so an IPv6 NAT-T SA with an offload
+device is not installed at all.
+
+esp6_offload cannot locate the ESP header behind a UDP header and the NPU
+builds IPv6 ESP without one, so such a state must not be offloaded. Install
+it for software crypto instead (return 0 with xso->dev unset); the extack
+text is reported as a warning. TFC padding still fails the add.
+
+Apply the same limit in xfrm_dev_offload_ok(): otherwise the software GSO
+path sends the state through esp6_xmit(), which writes the UDP length
+through an unset esp->esph.
+
+--- a/net/xfrm/xfrm_device.c
++++ b/net/xfrm/xfrm_device.c
+@@ -270,11 +270,16 @@ int xfrm_dev_state_add(struct net *net,
+ 		return -EINVAL;
+ 	}
+ 
++	/* esp6_offload cannot find the ESP header behind a UDP header and the
++	 * NPU emits plain ESP for IPv6 SAs: usable in software only. Reported
++	 * as an extack warning, not as a failed add.
++	 */
+ 	if (x->encap && !is_packet_offload &&
+ 	    (x->encap->encap_type != UDP_ENCAP_ESPINUDP ||
+ 	     x->props.family != AF_INET)) {
+-		NL_SET_ERR_MSG(extack, "Unsupported encap mode");
+-		return -EINVAL;
++		NL_SET_ERR_MSG(extack,
++			       "Encapsulation offload is IPv4 ESPinUDP only, state kept in software");
++		return 0;
+ 	}
+ #else
+ 	/* We don't yet support UDP encapsulation and TFC padding. */
+@@ -437,7 +442,12 @@ bool xfrm_dev_offload_ok(struct sk_buff
+ #endif
+ 
+ #ifdef CONFIG_SFOS_XFRM_OFFLOAD
+-	if (!x->type_offload)
++	/* Same limit on the software GSO path: esp6_xmit would build ESP
++	 * where the UDP header belongs. Use the plain ESP output instead.
++	 */
++	if (!x->type_offload ||
++	    (x->encap && (x->encap->encap_type != UDP_ENCAP_ESPINUDP ||
++			  x->props.family != AF_INET)))
+ 		return false;
+ #else
+ 	if (!x->type_offload ||

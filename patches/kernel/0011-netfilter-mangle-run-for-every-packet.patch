@@ -1,0 +1,128 @@
+netfilter: run the mangle table for every packet
+
+With CONFIG_SFOS_NF_OPTIMIZATION, iptable_mangle and ip6table_mangle only
+run their table while the conntrack entry carries the SFOS "traverse"
+flags (UST_FLAG_TRAVERSE_NF_HOOK_DIR0/1). sfos_hooks sets them for a new
+connection and clears them once the connection is classified, so in
+practice mangle sees the first packet of each direction and then nothing.
+PREROUTING, FORWARD, POSTROUTING, INPUT and OUTPUT are all affected, and
+per-packet targets (DSCP, TOS, TTL/HL, TCPMSS, MARK) silently stop
+applying after the handshake.
+
+Restore the upstream hook functions. The header and the flags stay; only
+the two mangle hooks stop consulting them. No structure or exported
+symbol changes.
+
+--- a/net/ipv4/netfilter/iptable_mangle.c
++++ b/net/ipv4/netfilter/iptable_mangle.c
+@@ -14,9 +14,6 @@
+ #include <net/route.h>
+ #include <linux/ip.h>
+ #include <net/ip.h>
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-#include <net/netfilter/sfos/sfos_statechange.h>
+-#endif
+ 
+ MODULE_LICENSE("GPL");
+ MODULE_AUTHOR("Netfilter Core Team <coreteam@netfilter.org>");
+@@ -39,19 +36,12 @@
+ static unsigned int
+ ipt_mangle_out(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
+ {
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-	unsigned int ret = NF_ACCEPT;
+-#else
+ 	unsigned int ret;
+-#endif
+ 	const struct iphdr *iph;
+ 	u_int8_t tos;
+ 	__be32 saddr, daddr;
+ 	u_int32_t mark;
+ 	int err;
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-if (traverse_mangle_out(skb, state)) {
+-#endif
+ 
+ 	/* Save things which could affect route */
+ 	mark = skb->mark;
+@@ -75,9 +65,6 @@
+ 		}
+ 	}
+ 
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-}
+-#endif
+ 	return ret;
+ }
+ 
+@@ -89,14 +76,6 @@
+ {
+ 	if (state->hook == NF_INET_LOCAL_OUT)
+ 		return ipt_mangle_out(priv, skb, state);
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-	u32 ret = traverse_mangle_hook(skb, state);
+-
+-	if (ret == NF_HOOK_TRAVERSE_DROP)
+-		return NF_DROP;
+-	else if (ret == NF_HOOK_TRAVERSE_ACCEPT)
+-		return NF_ACCEPT;
+-#endif
+ 	return ipt_do_table(priv, skb, state);
+ }
+ 
+--- a/net/ipv6/netfilter/ip6table_mangle.c
++++ b/net/ipv6/netfilter/ip6table_mangle.c
+@@ -9,9 +9,6 @@
+ #include <linux/netfilter_ipv6/ip6_tables.h>
+ #include <linux/slab.h>
+ #include <net/ipv6.h>
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-#include <net/netfilter/sfos/sfos_statechange.h>
+-#endif
+ 
+ MODULE_LICENSE("GPL");
+ MODULE_AUTHOR("Netfilter Core Team <coreteam@netfilter.org>");
+@@ -34,18 +31,11 @@
+ static unsigned int
+ ip6t_mangle_out(void *priv, struct sk_buff *skb, const struct nf_hook_state *state)
+ {
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-	unsigned int ret = NF_ACCEPT;
+-#else
+ 	unsigned int ret;
+-#endif
+ 	struct in6_addr saddr, daddr;
+ 	u_int8_t hop_limit;
+ 	u_int32_t flowlabel, mark;
+ 	int err;
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-if (traverse_mangle_out(skb, state)) {
+-#endif
+ 
+ 	/* save source/dest address, mark, hoplimit, flowlabel, priority,  */
+ 	memcpy(&saddr, &ipv6_hdr(skb)->saddr, sizeof(saddr));
+@@ -69,9 +59,6 @@
+ 			ret = NF_DROP_ERR(err);
+ 	}
+ 
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-}
+-#endif
+ 	return ret;
+ }
+ 
+@@ -82,14 +69,6 @@
+ {
+ 	if (state->hook == NF_INET_LOCAL_OUT)
+ 		return ip6t_mangle_out(priv, skb, state);
+-#if IS_ENABLED(CONFIG_SFOS_NF_OPTIMIZATION)
+-	u32 ret = traverse_mangle_hook(skb, state);
+-
+-	if (ret == NF_HOOK_TRAVERSE_DROP)
+-		return NF_DROP;
+-	else if (ret == NF_HOOK_TRAVERSE_ACCEPT)
+-		return NF_ACCEPT;
+-#endif
+ 	return ip6t_do_table(priv, skb, state);
+ }
+ 

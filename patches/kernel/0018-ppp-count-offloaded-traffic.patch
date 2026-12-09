@@ -1,0 +1,105 @@
+ppp: count traffic a hardware fast path forwards for a unit
+
+The NPU forwards PPPoE sessions without passing the ppp unit, so its
+counters (ip -s link, netifd, LuCI, pppstats) show only the packets the
+CPU handled.
+
+ppp_offload_stats_add() adds a direction's packets and IP bytes to
+per-unit atomic counters that ppp_get_stats64() and SIOCGPPPSTATS sum
+with the software ones. It may be called with interrupts disabled, so it
+takes neither unit lock. The export is GPL because symbol_get only
+resolves GPL exports. struct ppp is private to ppp_generic.c and no
+header changes, so the vendor pppoe/pppox/ppp_async modules link
+unchanged.
+
+--- a/drivers/net/ppp/ppp_generic.c
++++ b/drivers/net/ppp/ppp_generic.c
+@@ -119,6 +119,14 @@
+ 	u64 tx_bytes;
+ };
+ 
++/* traffic of the unit forwarded by a hardware fast path, added without the unit locks */
++struct ppp_offload_stats {
++	atomic64_t rx_packets;
++	atomic64_t tx_packets;
++	atomic64_t rx_bytes;
++	atomic64_t tx_bytes;
++};
++
+ /*
+  * Data structure describing one ppp unit.
+  * A ppp unit corresponds to a ppp network interface device
+@@ -163,6 +171,7 @@
+ #endif /* CONFIG_PPP_FILTER */
+ 	struct net	*ppp_net;	/* the net we belong to */
+ 	struct ppp_link_stats stats64;	/* 64 bit network stats */
++	struct ppp_offload_stats offload;
+ };
+ 
+ /*
+@@ -1552,6 +1561,11 @@
+ 	stats64->tx_packets = ppp->stats64.tx_packets;
+ 	stats64->tx_bytes   = ppp->stats64.tx_bytes;
+ 	ppp_xmit_unlock(ppp);
++
++	stats64->rx_packets += atomic64_read(&ppp->offload.rx_packets);
++	stats64->rx_bytes   += atomic64_read(&ppp->offload.rx_bytes);
++	stats64->tx_packets += atomic64_read(&ppp->offload.tx_packets);
++	stats64->tx_bytes   += atomic64_read(&ppp->offload.tx_bytes);
+ 
+ 	stats64->rx_errors        = dev->stats.rx_errors;
+ 	stats64->tx_errors        = dev->stats.tx_errors;
+@@ -3310,12 +3324,12 @@
+ 	struct slcompress *vj = ppp->vj;
+ 
+ 	memset(st, 0, sizeof(*st));
+-	st->p.ppp_ipackets = ppp->stats64.rx_packets;
++	st->p.ppp_ipackets = ppp->stats64.rx_packets + atomic64_read(&ppp->offload.rx_packets);
+ 	st->p.ppp_ierrors = ppp->dev->stats.rx_errors;
+-	st->p.ppp_ibytes = ppp->stats64.rx_bytes;
+-	st->p.ppp_opackets = ppp->stats64.tx_packets;
++	st->p.ppp_ibytes = ppp->stats64.rx_bytes + atomic64_read(&ppp->offload.rx_bytes);
++	st->p.ppp_opackets = ppp->stats64.tx_packets + atomic64_read(&ppp->offload.tx_packets);
+ 	st->p.ppp_oerrors = ppp->dev->stats.tx_errors;
+-	st->p.ppp_obytes = ppp->stats64.tx_bytes;
++	st->p.ppp_obytes = ppp->stats64.tx_bytes + atomic64_read(&ppp->offload.tx_bytes);
+ 	if (!vj)
+ 		return;
+ 	st->vj.vjs_packets = vj->sls_o_compressed + vj->sls_o_uncompressed;
+@@ -3329,6 +3343,28 @@
+ }
+ 
+ /*
++ * Count packets a hardware fast path forwarded through a ppp unit, as
++ * the software path would have: IP lengths, without the PPP protocol
++ * field. Safe in any context.
++ */
++int ppp_offload_stats_add(struct net_device *dev, bool tx, u64 packets, u64 bytes)
++{
++	struct ppp *ppp;
++
++	if (dev->netdev_ops != &ppp_netdev_ops)
++		return -EINVAL;
++	ppp = netdev_priv(dev);
++	if (tx) {
++		atomic64_add(packets, &ppp->offload.tx_packets);
++		atomic64_add(bytes, &ppp->offload.tx_bytes);
++	} else {
++		atomic64_add(packets, &ppp->offload.rx_packets);
++		atomic64_add(bytes, &ppp->offload.rx_bytes);
++	}
++	return 0;
++}
++
++/*
+  * Stuff for handling the lists of ppp units and channels
+  * and for initialization.
+  */
+@@ -3629,6 +3665,7 @@
+ EXPORT_SYMBOL(ppp_channel_index);
+ EXPORT_SYMBOL(ppp_unit_number);
+ EXPORT_SYMBOL(ppp_dev_name);
++EXPORT_SYMBOL_GPL(ppp_offload_stats_add);
+ EXPORT_SYMBOL(ppp_input);
+ EXPORT_SYMBOL(ppp_input_error);
+ EXPORT_SYMBOL(ppp_output_wakeup);

@@ -1,0 +1,44 @@
+xfrm: keep the receive device when there is no ipsec0
+
+CONFIG_SFOS_XFRM moves every decrypted policy-based packet (if_id 0) to the
+netdev named ipsec0 before re-injecting it through gro_cells_receive().
+Without an ipsec0 device skb->dev becomes NULL and the first decrypted ESP
+packet oopses in netif_rx.
+
+Fall back to the standard xfrm behaviour when there is no ipsec0: the packet
+keeps the device it arrived on and re-enters ip_rcv with its secpath. Drop
+the ratelimited "ipsec0 dev ptr is null" message.
+
+--- a/net/xfrm/xfrm_input.c
++++ b/net/xfrm/xfrm_input.c
+@@ -757,6 +757,9 @@
+ 	 * Post this the packet would recirculate to rx path at ip_rcv.
+ 	 * Preserve the WAN indev interface index in sec_path for later
+ 	 * use in non-esp CT construction.
++	 * Without an ipsec0 device the packet keeps the standard xfrm
++	 * behaviour and re-enters on the device it arrived on; a NULL
++	 * skb->dev would oops in gro_cells_receive.
+ 	 */
+ 
+ 	if (!x->if_id) {
+@@ -766,7 +769,8 @@
+ 		if (skb->dev && sp)
+ 			sp->sfos_ipsec_parent_ifindex = skb->dev->ifindex;
+ 		sfos_xfrm_ipsec_dev_rcu = sfos_xfrm_ipsecdev_get();
+-		skb->dev = sfos_xfrm_ipsec_dev_rcu;
++		if (sfos_xfrm_ipsec_dev_rcu)
++			skb->dev = sfos_xfrm_ipsec_dev_rcu;
+ 	}
+ #endif
+ 
+--- a/net/xfrm/sfos/sfos_ipsec_device.c
++++ b/net/xfrm/sfos/sfos_ipsec_device.c
+@@ -18,8 +18,6 @@
+ 
+ 	rcu_read_lock();
+ 	sfos_xfrm_ipsec_dev_rcu = rcu_dereference(sfos_xfrm_ipsec_dev);
+-	if (unlikely(!sfos_xfrm_ipsec_dev_rcu))
+-		pr_info_ratelimited("ipsec0 dev ptr is null");
+ 	rcu_read_unlock();
+ 	return sfos_xfrm_ipsec_dev_rcu;
+ }

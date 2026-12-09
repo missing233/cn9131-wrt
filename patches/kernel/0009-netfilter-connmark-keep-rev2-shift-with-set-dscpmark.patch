@@ -1,0 +1,20 @@
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Subject: [PATCH] netfilter: connmark: keep the rev 2 shift with set-dscpmark
+
+The set-dscpmark patch routes CONNMARK revision 2 through
+xt_connmark_tginfo3 but copies neither shift_dir nor shift_bits, so a
+revision 2 rule with --left-shift-mark/--right-shift-mark loses its
+shift. Copy both fields.
+
+---
+--- a/net/netfilter/xt_connmark.c
++++ b/net/netfilter/xt_connmark.c
+@@ -113,6 +113,8 @@
+ 		.ctmark	= info->ctmark,
+ 		.ctmask	= info->ctmask,
+ 		.nfmask	= info->nfmask,
++		.shift_dir	= info->shift_dir,
++		.shift_bits	= info->shift_bits,
+ 		.mode	= info->mode,
+ 		.func	= XT_CONNMARK_VALUE
+ 	};

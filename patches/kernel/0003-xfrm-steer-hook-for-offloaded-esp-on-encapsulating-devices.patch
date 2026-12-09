@@ -1,0 +1,232 @@
+xfrm: steer hook for offloaded ESP frames of encapsulating devices
+
+ppp_generic and ip6_tunnel cannot stack IPsec crypto offload like bonding
+and 802.1Q: their xmit encapsulates the packet and skb_scrub_packet() drops
+the sec_path, so an offloaded frame would reach the NIC without its SA and
+in clear text.
+
+Add IFF_XFRM_STEER and a single xfrm_steer_hook. For a flagged device
+validate_xmit_xfrm asks the hook, before esp_xmit, where each frame goes:
+a target device (the frame is sent there with the returned link
+destination once esp_xmit has built the ESP header) or NULL, in which case
+NETIF_F_HW_ESP is dropped and esp_xmit encrypts in software. Devices
+without the flag are unchanged; without a registered hook a flagged device
+always uses software crypto.
+
+GSO skbs are segmented here and every segment is asked for separately.
+A steered frame leaves validate_xmit_xfrm as NULL; the noqueue path returns
+NET_XMIT_SUCCESS for it so local senders do not see -ENOMEM.
+
+A flagged bond's frame goes to the slave the hook names, with the bond's
+link header; only devices without header_ops->create (ppp, ip6_tunnel) get
+the target's link header. xfrm_steer_linked tells a hook owner that the
+kernel supports flagging such devices.
+
+--- a/include/linux/netdevice.h
++++ b/include/linux/netdevice.h
+@@ -1760,6 +1760,14 @@ enum netdev_priv_flags {
+ #if IS_ENABLED(CONFIG_SFOS_XFRM)
+ 	IFF_XFRMIDEVICE			= BIT_ULL(36),
+ #endif
++#ifdef CONFIG_XFRM_OFFLOAD
++	/*
++	 * @IFF_XFRM_STEER: validate_xmit_xfrm asks the xfrm_steer_hook, before
++	 * esp_xmit, on which device an offloaded ESP frame of this device is
++	 * sent; without a target the frame is encrypted in software here
++	 */
++	IFF_XFRM_STEER			= BIT_ULL(37),
++#endif
+ };
+ 
+ #define IFF_802_1Q_VLAN			IFF_802_1Q_VLAN
+--- a/include/net/xfrm.h
++++ b/include/net/xfrm.h
+@@ -1972,6 +1972,19 @@ void __init xfrm_dev_init(void);
+ void xfrm_dev_resume(struct sk_buff *skb);
+ void xfrm_dev_backlog(struct softnet_data *sd);
+ struct sk_buff *validate_xmit_xfrm(struct sk_buff *skb, netdev_features_t features, bool *again);
++/*
++ * Hand-off for IFF_XFRM_STEER devices whose own xmit cannot carry an offloaded
++ * ESP frame: steer() names the device the frame leaves on and its link
++ * destination (unused when the device builds its own link header), or returns
++ * NULL for software crypto on the device itself.
++ * Called under rcu_read_lock from validate_xmit_xfrm.
++ */
++struct xfrm_steer_hook {
++	struct net_device *(*steer)(struct xfrm_state *x, struct sk_buff *skb, u8 *dst_mac);
++};
++int xfrm_steer_hook_register(const struct xfrm_steer_hook *hook);
++void xfrm_steer_hook_unregister(const struct xfrm_steer_hook *hook);
++extern const bool xfrm_steer_linked;	/* a device with its own link header can be flagged */
+ int xfrm_dev_state_add(struct net *net, struct xfrm_state *x,
+ 		       struct xfrm_user_offload *xuo,
+ 		       struct netlink_ext_ack *extack);
+--- a/net/xfrm/xfrm_device.c
++++ b/net/xfrm/xfrm_device.c
+@@ -108,6 +108,56 @@
+ 		return true;
+ 
+ 	return false;
++}
++
++static const struct xfrm_steer_hook __rcu *xfrm_steer_hook;
++
++int xfrm_steer_hook_register(const struct xfrm_steer_hook *hook)
++{
++	return cmpxchg((const struct xfrm_steer_hook **)&xfrm_steer_hook, NULL, hook) ? -EBUSY : 0;
++}
++EXPORT_SYMBOL_GPL(xfrm_steer_hook_register);
++
++void xfrm_steer_hook_unregister(const struct xfrm_steer_hook *hook)
++{
++	cmpxchg((const struct xfrm_steer_hook **)&xfrm_steer_hook, hook, NULL);
++	synchronize_rcu();
++}
++EXPORT_SYMBOL_GPL(xfrm_steer_hook_unregister);
++
++/* Where the hook sends this frame; NULL: software crypto on the device itself. */
++static struct net_device *xfrm_steer_ask(struct xfrm_state *x, struct sk_buff *skb, u8 *dst_mac)
++{
++	const struct xfrm_steer_hook *hook;
++	struct net_device *to = NULL;
++
++	rcu_read_lock();
++	hook = rcu_dereference(xfrm_steer_hook);
++	if (hook)
++		to = hook->steer(x, skb, dst_mac);
++	rcu_read_unlock();
++	return to;
++}
++
++const bool xfrm_steer_linked = true;
++EXPORT_SYMBOL_GPL(xfrm_steer_linked);
++
++/* The HW-branch ESP frame leaves on the steer target. A device that builds its own link header
++ * (a bond) hands the frame on with it; a ppp or tunnel packet gets the target's link header. */
++static struct sk_buff *xfrm_steer_xmit(struct sk_buff *skb, struct net_device *to, const u8 *dst_mac)
++{
++	const struct header_ops *ho = skb->dev->header_ops;
++
++	skb->dev = to;
++	if (!(ho && ho->create) &&
++	    (skb_cow_head(skb, LL_RESERVED_SPACE(to)) ||
++	     dev_hard_header(skb, to, ntohs(skb->protocol), dst_mac, NULL, skb->len) < 0)) {
++		kfree_skb(skb);
++		dev_core_stats_tx_dropped_inc(to);
++		return NULL;
++	}
++	dev_queue_xmit(skb);
++	return NULL;
+ }
+ 
+ struct sk_buff *validate_xmit_xfrm(struct sk_buff *skb, netdev_features_t features, bool *again)
+@@ -119,7 +169,9 @@
+ 	struct sk_buff *skb2, *nskb, *pskb = NULL;
+ 	netdev_features_t esp_features = features;
+ 	struct xfrm_offload *xo = xfrm_offload(skb);
+-	struct net_device *dev = skb->dev;
++	struct net_device *dev = skb->dev, *steer_to = NULL;
++	bool steer, overflow;
++	u8 steer_mac[ETH_ALEN];
+ 	struct sec_path *sp;
+ 
+ 	if (!xo || (xo->flags & XFRM_XMIT))
+@@ -155,6 +207,8 @@
+ 	if ((x->xso.dev != dev) && (x->xso.real_dev == dev))
+ 		return skb;
+ 
++	steer = unlikely(dev->priv_flags & IFF_XFRM_STEER) && x->xso.dev == dev;
++
+ 	local_irq_save(flags);
+ 	sd = this_cpu_ptr(&softnet_data);
+ 	err = !skb_queue_empty(&sd->xfrm_backlog);
+@@ -165,12 +219,17 @@
+ 		return skb;
+ 	}
+ 
+-	if (skb_is_gso(skb) && (unlikely(x->xso.dev != dev) ||
+-				unlikely(xmit_xfrm_check_overflow(skb)))) {
++	overflow = skb_is_gso(skb) && unlikely(xmit_xfrm_check_overflow(skb));
++	if (skb_is_gso(skb) && (unlikely(x->xso.dev != dev) || overflow || steer)) {
+ 		struct sk_buff *segs;
+ 
+-		/* Packet got rerouted, fixup features and segment it. */
+-		esp_features = esp_features & ~(NETIF_F_HW_ESP | NETIF_F_GSO_ESP);
++		/* Packet got rerouted, fixup features and segment it. A steered
++		 * device is asked per frame: its segments keep the HW branch.
++		 */
++		if (steer && !overflow)
++			esp_features &= ~(NETIF_F_GSO_ESP | NETIF_F_HW_ESP_TX_CSUM);
++		else
++			esp_features = esp_features & ~(NETIF_F_HW_ESP | NETIF_F_GSO_ESP);
+ 
+ 		segs = skb_gso_segment(skb, esp_features);
+ 		if (IS_ERR(segs)) {
+@@ -185,6 +244,11 @@
+ 
+ 	if (!skb->next) {
+ 		esp_features |= skb->dev->gso_partial_features;
++		if (steer) {
++			steer_to = xfrm_steer_ask(x, skb, steer_mac);
++			if (!steer_to)	/* esp_xmit takes CRYPTO_FALLBACK before this device's xmit */
++				esp_features &= ~NETIF_F_HW_ESP;
++		}
+ 		xfrm_outer_mode_prep(x, skb);
+ 
+ 		xo->flags |= XFRM_DEV_RESUME;
+@@ -201,19 +265,35 @@
+ 
+ 		skb_push(skb, skb->data - skb_mac_header(skb));
+ 
++		if (steer_to)
++			return xfrm_steer_xmit(skb, steer_to, steer_mac);
+ 		return skb;
+ 	}
+ 
++	/* The segments of a GSO skb (this device has no NETIF_F_GSO_ESP). On a
++	 * steered device each one is asked for and sent like a single frame.
++	 */
+ 	skb_list_walk_safe(skb, skb2, nskb) {
+-		esp_features |= skb->dev->gso_partial_features;
++		netdev_features_t seg_features = esp_features | skb2->dev->gso_partial_features;
++
+ 		skb_mark_not_on_list(skb2);
++		if (steer) {
++			steer_to = xfrm_steer_ask(x, skb2, steer_mac);
++			if (!steer_to)
++				seg_features &= ~NETIF_F_HW_ESP;
++		}
+ 
+ 		xo = xfrm_offload(skb2);
+ 		xo->flags |= XFRM_DEV_RESUME;
+ 
+ 		xfrm_outer_mode_prep(x, skb2);
+ 
+-		err = x->type_offload->xmit(x, skb2, esp_features);
++		err = x->type_offload->xmit(x, skb2, seg_features);
++		if (!err && steer_to) {
++			skb_push(skb2, skb2->data - skb_mac_header(skb2));
++			xfrm_steer_xmit(skb2, steer_to, steer_mac);
++			err = -EINPROGRESS;	/* gone, like a frame the crypto layer took */
++		}
+ 		if (!err) {
+ 			skb2->next = nskb;
+ 		} else if (err != -EINPROGRESS) {
+--- a/net/core/dev.c
++++ b/net/core/dev.c
+@@ -4425,8 +4425,14 @@ int __dev_queue_xmit(struct sk_buff *skb
+ 				goto recursion_alert;
+ 
+ 			skb = validate_xmit_skb(skb, dev, &again);
+-			if (!skb)
++			if (!skb) {
++#ifdef CONFIG_XFRM_OFFLOAD
++				/* a steered frame was sent on the target: no -ENOMEM to the sender */
++				if (dev->priv_flags & IFF_XFRM_STEER)
++					rc = NET_XMIT_SUCCESS;
++#endif
+ 				goto out;
++			}
+ 
+ 			HARD_TX_LOCK(dev, txq, cpu);
+ 

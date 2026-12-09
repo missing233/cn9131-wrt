@@ -1,0 +1,200 @@
+netfilter: conntrack events for more than one subscriber
+
+6.6 has one conntrack event notifier per netns, and ctnetlink takes it
+when it loads, so xt_FULLCONENAT cannot subscribe to destroy events and
+falls back to lazy mapping GC. CONFIG_NF_CONNTRACK_CHAIN_EVENTS adds a
+notifier chain next to that single notifier (the ImmortalWrt option of
+the same name, which instead moves both into struct netns_ct).
+
+struct netns_ct and struct net keep their layout: binary modules read
+members behind netns_ct (net->gen, net->xfrm) at fixed offsets. The
+chain and the single notifier live at the end of nf_conntrack_net_ecache,
+behind the members ctnetlink uses. net->ct.nf_conntrack_event_cb points
+to a dispatcher while either has a subscriber, which keeps its meaning
+for the inline nf_conntrack_event_cache() compiled into those modules.
+The single-notifier API is unchanged. With events in autodetect mode
+(the default) a chain subscriber gets the event extension allocated as
+a netlink listener does.
+
+--- a/net/netfilter/Kconfig
++++ b/net/netfilter/Kconfig
+@@ -164,6 +164,15 @@
+ 
+ 	  If unsure, say `N'.
+ 
++config NF_CONNTRACK_CHAIN_EVENTS
++	bool "Connection tracking events for more than one subscriber"
++	depends on NF_CONNTRACK_EVENTS
++	help
++	  Besides the single event notifier (ctnetlink), any number of
++	  subscribers can register a notifier_block for conntrack events.
++
++	  If unsure, say `N'.
++
+ config NF_CONNTRACK_TIMEOUT
+ 	bool  'Connection tracking timeout'
+ 	depends on NETFILTER_ADVANCED
+--- a/include/net/netfilter/nf_conntrack.h
++++ b/include/net/netfilter/nf_conntrack.h
+@@ -15,6 +15,7 @@
+ 
+ #include <linux/bitops.h>
+ #include <linux/compiler.h>
++#include <linux/notifier.h>
+ 
+ #include <linux/netfilter/nf_conntrack_common.h>
+ #include <linux/netfilter/nf_conntrack_tcp.h>
+@@ -48,6 +49,11 @@
+ 	struct delayed_work dwork;
+ 	spinlock_t dying_lock;
+ 	struct hlist_nulls_head dying_list;
++#ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
++	/* Appended: the offsets above are used by binary modules. */
++	const struct nf_ct_event_notifier __rcu *notify;
++	struct atomic_notifier_head chain;
++#endif
+ };
+ 
+ struct nf_conntrack_net {
+--- a/include/net/netfilter/nf_conntrack_ecache.h
++++ b/include/net/netfilter/nf_conntrack_ecache.h
+@@ -68,6 +68,11 @@
+ void nf_conntrack_register_notifier(struct net *net,
+ 				   const struct nf_ct_event_notifier *nb);
+ void nf_conntrack_unregister_notifier(struct net *net);
++#ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
++/* notifier_call(nb, events, const struct nf_ct_event *); the return value is ignored */
++int nf_conntrack_register_chain_notifier(struct net *net, struct notifier_block *nb);
++int nf_conntrack_unregister_chain_notifier(struct net *net, struct notifier_block *nb);
++#endif
+ 
+ void nf_ct_deliver_cached_events(struct nf_conn *ct);
+ int nf_conntrack_eventmask_report(unsigned int eventmask, struct nf_conn *ct,
+--- a/net/netfilter/nf_conntrack_ecache.c
++++ b/net/netfilter/nf_conntrack_ecache.c
+@@ -258,9 +258,94 @@
+ 	rcu_read_unlock();
+ }
+ 
++#ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
++/*
++ * net->ct.nf_conntrack_event_cb keeps its layout and meaning (non-NULL: someone listens; binary
++ * modules test it inline) and points to this dispatcher while the single notifier (ctnetlink) or
++ * a chain subscriber is registered. Both live in nf_conntrack_net_ecache.
++ */
++static int nf_ct_dispatch_ct_event(unsigned int events, const struct nf_ct_event *item)
++{
++	struct nf_conntrack_net_ecache *ec = nf_conn_pernet_ecache(nf_ct_net(item->ct));
++	const struct nf_ct_event_notifier *notify = rcu_dereference(ec->notify);
++	int ret = notify ? notify->ct_event(events, item) : 0;
++
++	atomic_notifier_call_chain(&ec->chain, events, (void *)item);
++	return ret;
++}
++
++static int nf_ct_dispatch_exp_event(unsigned int events, const struct nf_exp_event *item)
++{
++	struct nf_conntrack_net_ecache *ec = nf_conn_pernet_ecache(nf_ct_exp_net(item->exp));
++	const struct nf_ct_event_notifier *notify = rcu_dereference(ec->notify);
++
++	return notify ? notify->exp_event(events, item) : 0;
++}
++
++static struct nf_ct_event_notifier nf_ct_dispatch = {
++	.ct_event	= nf_ct_dispatch_ct_event,
++	.exp_event	= nf_ct_dispatch_exp_event,
++};
++
++static void nf_ct_dispatch_update(struct net *net)
++{
++	struct nf_conntrack_net_ecache *ec = nf_conn_pernet_ecache(net);
++	bool any = rcu_access_pointer(ec->notify) || rcu_access_pointer(ec->chain.head);
++
++	rcu_assign_pointer(net->ct.nf_conntrack_event_cb, any ? &nf_ct_dispatch : NULL);
++}
++
+ void nf_conntrack_register_notifier(struct net *net,
+ 				    const struct nf_ct_event_notifier *new)
+ {
++	struct nf_conntrack_net_ecache *ec = nf_conn_pernet_ecache(net);
++
++	mutex_lock(&nf_ct_ecache_mutex);
++	WARN_ON_ONCE(rcu_access_pointer(ec->notify));
++	rcu_assign_pointer(ec->notify, new);
++	nf_ct_dispatch_update(net);
++	mutex_unlock(&nf_ct_ecache_mutex);
++}
++EXPORT_SYMBOL_GPL(nf_conntrack_register_notifier);
++
++void nf_conntrack_unregister_notifier(struct net *net)
++{
++	mutex_lock(&nf_ct_ecache_mutex);
++	RCU_INIT_POINTER(nf_conn_pernet_ecache(net)->notify, NULL);
++	nf_ct_dispatch_update(net);
++	mutex_unlock(&nf_ct_ecache_mutex);
++	/* synchronize_rcu() is called after netns pre_exit */
++}
++EXPORT_SYMBOL_GPL(nf_conntrack_unregister_notifier);
++
++int nf_conntrack_register_chain_notifier(struct net *net, struct notifier_block *nb)
++{
++	int ret;
++
++	mutex_lock(&nf_ct_ecache_mutex);
++	ret = atomic_notifier_chain_register(&nf_conn_pernet_ecache(net)->chain, nb);
++	nf_ct_dispatch_update(net);
++	mutex_unlock(&nf_ct_ecache_mutex);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(nf_conntrack_register_chain_notifier);
++
++/* returns after the RCU grace period: nb is no longer called */
++int nf_conntrack_unregister_chain_notifier(struct net *net, struct notifier_block *nb)
++{
++	int ret;
++
++	mutex_lock(&nf_ct_ecache_mutex);
++	ret = atomic_notifier_chain_unregister(&nf_conn_pernet_ecache(net)->chain, nb);
++	nf_ct_dispatch_update(net);
++	mutex_unlock(&nf_ct_ecache_mutex);
++	return ret;
++}
++EXPORT_SYMBOL_GPL(nf_conntrack_unregister_chain_notifier);
++#else
++void nf_conntrack_register_notifier(struct net *net,
++				    const struct nf_ct_event_notifier *new)
++{
+ 	struct nf_ct_event_notifier *notify;
+ 
+ 	mutex_lock(&nf_ct_ecache_mutex);
+@@ -280,6 +365,7 @@
+ 	/* synchronize_rcu() is called after netns pre_exit */
+ }
+ EXPORT_SYMBOL_GPL(nf_conntrack_unregister_notifier);
++#endif
+ 
+ void nf_conntrack_ecache_work(struct net *net, enum nf_ct_ecache_state state)
+ {
+@@ -309,7 +395,11 @@
+ 			break;
+ 		return true;
+ 	case 2: /* autodetect: no event listener, don't allocate extension. */
+-		if (!READ_ONCE(nf_ctnetlink_has_listener))
++		if (!READ_ONCE(nf_ctnetlink_has_listener)
++#ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
++		    && !rcu_access_pointer(nf_conn_pernet_ecache(net)->chain.head)
++#endif
++		   )
+ 			return true;
+ 		fallthrough;
+ 	case 1:
+@@ -346,6 +436,9 @@
+ 	INIT_DELAYED_WORK(&cnet->ecache.dwork, ecache_work);
+ 	INIT_HLIST_NULLS_HEAD(&cnet->ecache.dying_list, DYING_NULLS_VAL);
+ 	spin_lock_init(&cnet->ecache.dying_lock);
++#ifdef CONFIG_NF_CONNTRACK_CHAIN_EVENTS
++	ATOMIC_INIT_NOTIFIER_HEAD(&cnet->ecache.chain);
++#endif
+ 
+ 	BUILD_BUG_ON(__IPCT_MAX >= 16);	/* e->ctmask is u16 */
+ }

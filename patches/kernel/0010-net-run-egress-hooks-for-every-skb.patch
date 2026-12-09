@@ -1,0 +1,60 @@
+net: run netfilter and tc egress hooks for every skb
+
+SFOS wraps the egress block of __dev_queue_xmit (nf_hook_egress and
+sch_handle_egress) in "if (skb->ext_sfos.qos_flag)" under CONFIG_SFOS_QOS.
+Only skbs marked by the SFOS QoS modules reach NF_NETDEV_EGRESS or the tc
+egress path; every other skb skips them. Netdev egress hooks and clsact
+egress filters registered on a device never see ordinary traffic, so a
+hook that drops on a port lets everything the stack sends there out.
+
+Restore the upstream behaviour: the block runs for every skb and stays
+behind egress_needed_key, which only nf egress hooks and clsact enable.
+Skbs with qos_flag set take exactly the same path as before. No structure
+or exported symbol changes.
+
+--- a/net/core/dev.c
++++ b/net/core/dev.c
+@@ -4358,29 +4358,23 @@
+ 	qdisc_pkt_len_init(skb);
+ 	tcx_set_ingress(skb, false);
+ #ifdef CONFIG_NET_EGRESS
+-#if IS_ENABLED(CONFIG_SFOS_QOS)
+-	if (skb->ext_sfos.qos_flag) {
+-#endif
+-		if (static_branch_unlikely(&egress_needed_key)) {
+-			if (nf_hook_egress_active()) {
+-				skb = nf_hook_egress(skb, &rc, dev);
+-				if (!skb)
+-					goto out;
+-			}
+-
+-			netdev_xmit_skip_txqueue(false);
+-
+-			nf_skip_egress(skb, true);
+-			skb = sch_handle_egress(skb, &rc, dev);
++	if (static_branch_unlikely(&egress_needed_key)) {
++		if (nf_hook_egress_active()) {
++			skb = nf_hook_egress(skb, &rc, dev);
+ 			if (!skb)
+ 				goto out;
+-			nf_skip_egress(skb, false);
+-
+-			if (netdev_xmit_txqueue_skipped())
+-				txq = netdev_tx_queue_mapping(dev, skb);
+ 		}
+-#endif
+-#if IS_ENABLED(CONFIG_SFOS_QOS)
++
++		netdev_xmit_skip_txqueue(false);
++
++		nf_skip_egress(skb, true);
++		skb = sch_handle_egress(skb, &rc, dev);
++		if (!skb)
++			goto out;
++		nf_skip_egress(skb, false);
++
++		if (netdev_xmit_txqueue_skipped())
++			txq = netdev_tx_queue_mapping(dev, skb);
+ 	}
+ #endif
+ 	/* If device/qdisc don't need skb->dst, release it right now while

@@ -1,0 +1,197 @@
+netfilter: conntrack zones lookup for the vendor sp2fp module
+
+With CONFIG_NF_CONNTRACK_ZONES the vendor sp2fp module (closed) still
+looks up the plaintext connection of an outbound offloaded ESP packet in
+the default zone only (sp_connection_offload), so a connection in
+another zone gets no IPsec offload association.
+
+nf_conntrack records the zone IDs inserted connections use (confirm and
+the ctnetlink insert) and exports nf_conntrack_find_get_any_zone(): the
+default lookup, then every other zone in use. A built-in module notifier points sp2fp's call at it while
+the module is COMING, after checking the vendor bytes, the relocated
+zone argument and call target; it reads the call back. Another build is
+left alone and reported; a failed readback refuses the load.
+
+--- a/include/net/netfilter/nf_conntrack_core.h
++++ b/include/net/netfilter/nf_conntrack_core.h
+@@ -48,6 +48,12 @@
+ nf_conntrack_find_get(struct net *net,
+ 		      const struct nf_conntrack_zone *zone,
+ 		      const struct nf_conntrack_tuple *tuple);
++#ifdef CONFIG_NF_CONNTRACK_ZONES
++struct nf_conntrack_tuple_hash *
++nf_conntrack_find_get_any_zone(struct net *net,
++			       const struct nf_conntrack_zone *zone,
++			       const struct nf_conntrack_tuple *tuple);
++#endif
+ 
+ int __nf_conntrack_confirm(struct sk_buff *skb);
+ 
+--- a/net/netfilter/nf_conntrack_core.c
++++ b/net/netfilter/nf_conntrack_core.c
+@@ -848,6 +848,48 @@
+ 	return thash;
+ }
+ EXPORT_SYMBOL_GPL(nf_conntrack_find_get);
++
++#ifdef CONFIG_NF_CONNTRACK_ZONES
++/* zone IDs inserted connections have used since boot, for lookups that do not know the zone */
++static DECLARE_BITMAP(nf_ct_zones_used, U16_MAX + 1);
++static bool nf_ct_zones_any __read_mostly;
++
++static void nf_ct_zone_note(const struct nf_conntrack_zone *zone)
++{
++	if (likely(!zone->id) || test_bit(zone->id, nf_ct_zones_used))
++		return;
++	set_bit(zone->id, nf_ct_zones_used);
++	WRITE_ONCE(nf_ct_zones_any, true);
++}
++
++/* nf_conntrack_find_get(), then in every other zone in use; the first match wins */
++struct nf_conntrack_tuple_hash *
++nf_conntrack_find_get_any_zone(struct net *net, const struct nf_conntrack_zone *zone,
++			       const struct nf_conntrack_tuple *tuple)
++{
++	struct nf_conntrack_zone z = { .dir = NF_CT_DEFAULT_ZONE_DIR };
++	struct nf_conntrack_tuple_hash *h;
++	unsigned long id;
++
++	h = nf_conntrack_find_get(net, zone, tuple);
++	if (h || !READ_ONCE(nf_ct_zones_any))
++		return h;
++	for_each_set_bit(id, nf_ct_zones_used, U16_MAX + 1) {
++		if (id == zone->id)
++			continue;
++		z.id = id;
++		h = nf_conntrack_find_get(net, &z, tuple);
++		if (h)
++			return h;
++	}
++	return NULL;
++}
++EXPORT_SYMBOL_GPL(nf_conntrack_find_get_any_zone);
++#else
++static void nf_ct_zone_note(const struct nf_conntrack_zone *zone)
++{
++}
++#endif
+ 
+ static void __nf_conntrack_hash_insert(struct nf_conn *ct,
+ 				       unsigned int hash,
+@@ -900,6 +942,7 @@
+ 	int err = -EEXIST;
+ 
+ 	zone = nf_ct_zone(ct);
++	nf_ct_zone_note(zone);
+ 
+ 	if (!nf_ct_ext_valid_pre(ct->ext))
+ 		return -EAGAIN;
+@@ -1213,6 +1256,7 @@
+ 		return NF_ACCEPT;
+ 
+ 	zone = nf_ct_zone(ct);
++	nf_ct_zone_note(zone);
+ 	local_bh_disable();
+ 
+ 	do {
+--- a/net/netfilter/Makefile
++++ b/net/netfilter/Makefile
+@@ -264,3 +264,6 @@
+ 
+ # load-time code fix for the vendor sfos_hooks module
+ obj-$(CONFIG_SFOS_HOOKS) += sfos/sfos_hooks/fix.o
++
++# load-time zone lookup fix for the vendor sp2fp module
++obj-$(CONFIG_NF_CONNTRACK_ZONES) += sfos/sp2fp/fix.o
+--- a/net/netfilter/sfos/sp2fp/fix.c
++++ b/net/netfilter/sfos/sp2fp/fix.c
+@@ -0,0 +1,89 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Load-time fix for the vendor sp2fp module: conntrack zones in its IPsec lookup.
++ *
++ * sp_connection_offload() looks the plaintext connection of an outbound ESP packet up with
++ * nf_conntrack_find_get(net, &nf_ct_zone_dflt, tuple), so a connection in another zone is not
++ * found and gets no IPsec offload. While the module is MODULE_STATE_COMING its call is pointed at
++ * nf_conntrack_find_get_any_zone(), which takes the same arguments and also searches the zones
++ * in use. The site is checked first (vendor bytes, the relocated zone and call target) and read
++ * back afterwards; any other build is left alone and reported.
++ */
++#include <linux/init.h>
++#include <linux/module.h>
++#include <linux/string.h>
++#include <net/netfilter/nf_conntrack_zones.h>
++#include <asm/text-patching.h>
++
++#define FIX_MOD "sp2fp"
++#define FIX_SYM FIX_MOD ":sp_connection_offload"
++#define FIX_NAME "sp2fp_zone"
++
++/* A release build reports a failure in one line; -DXGS_VERBOSE keeps the detail. */
++#ifdef XGS_VERBOSE
++#define fix_err(err, fmt, ...)	pr_err(fmt, ##__VA_ARGS__)
++#define fix_info(fmt, ...)	pr_info(fmt, ##__VA_ARGS__)
++#else
++#define fix_err(err, fmt, ...)	pr_err("npu: %s failed to start (%d)\n", FIX_NAME, err)
++#define fix_info(fmt, ...)	no_printk(fmt, ##__VA_ARGS__)
++#endif
++
++/* from the function start: lea 0x8(%rsp),%rdx; mov $nf_ct_zone_dflt,%rsi; mov %rbp,%rdi;
++ * call nf_conntrack_find_get; test %rax,%rax */
++#define SITE_LEA	0x157
++#define SITE_ZONE	0x15f
++#define SITE_RDI	0x163
++#define SITE_REL	0x167
++#define SITE_NEXT	0x16b
++
++static int sp2fp_fix(struct notifier_block *nb, unsigned long state, void *data)
++{
++	static const u8 lea[] = { 0x48, 0x8d, 0x54, 0x24, 0x08, 0x48, 0xc7, 0xc6 };
++	static const u8 rdi[] = { 0x48, 0x89, 0xef, 0xe8 };
++	static const u8 test[] = { 0x48, 0x85, 0xc0 };
++	struct module *mod = data;
++	unsigned long fn, find, any;
++	s32 zone, rel;
++	long target;
++
++	if (state != MODULE_STATE_COMING || strcmp(mod->name, FIX_MOD))
++		return NOTIFY_DONE;
++	fn = module_kallsyms_lookup_name(FIX_SYM);
++	find = module_kallsyms_lookup_name("nf_conntrack:nf_conntrack_find_get");
++	any = module_kallsyms_lookup_name("nf_conntrack:nf_conntrack_find_get_any_zone");
++	if (!fn || !find || !any) {
++		fix_err(-ENOENT, FIX_MOD ": symbols not found, zone lookup fix not applied\n");
++		return NOTIFY_DONE;
++	}
++	memcpy(&zone, (void *)fn + SITE_ZONE, sizeof(zone));
++	memcpy(&rel, (void *)fn + SITE_REL, sizeof(rel));
++	if (memcmp((void *)fn + SITE_LEA, lea, sizeof(lea)) || memcmp((void *)fn + SITE_RDI, rdi, sizeof(rdi)) ||
++	    memcmp((void *)fn + SITE_NEXT, test, sizeof(test)) || (long)zone != (long)&nf_ct_zone_dflt ||
++	    fn + SITE_NEXT + rel != find) {
++		fix_err(-ENOEXEC, FIX_MOD ": unknown build, zone lookup fix not applied\n");
++		return NOTIFY_DONE;
++	}
++	target = (long)any - (long)(fn + SITE_NEXT);
++	if (target != (s32)target) {
++		fix_err(-ERANGE, FIX_MOD ": zone lookup out of call range, fix not applied\n");
++		return NOTIFY_DONE;
++	}
++	rel = target;
++	text_poke_copy((void *)fn + SITE_REL, &rel, sizeof(rel));
++	if (memcmp((void *)fn + SITE_REL, &rel, sizeof(rel))) {
++		fix_err(-EIO, FIX_MOD ": zone lookup fix readback failed\n");
++		return notifier_from_errno(-EIO);	/* refuse a half-written module */
++	}
++	fix_info(FIX_MOD ": zone lookup fix applied\n");
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block sp2fp_fix_nb = {
++	.notifier_call = sp2fp_fix,
++};
++
++static int __init sp2fp_fix_init(void)
++{
++	return register_module_notifier(&sp2fp_fix_nb);
++}
++core_initcall(sp2fp_fix_init);

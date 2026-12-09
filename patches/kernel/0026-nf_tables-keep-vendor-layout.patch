@@ -1,0 +1,73 @@
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 03:00:00 +0000
+Subject: [PATCH] nf_tables: keep the vendor structure layout
+
+The vendor binary modules (sp2fp, sfos_hooks, ust, mv_*, ...) were built
+without NF_TABLES. Enabling it adds sk_buff.nf_trace to a byte of flags
+that is already full, which shifts every later sk_buff field, and puts
+struct netns_nftables after ct in struct net, which moves net->gen and
+everything behind it.
+
+Move both into existing padding: nf_trace after mac_header (four bytes
+before ext_sfos, still inside the headers group copied by
+__copy_skb_header), nft to the tail of struct net. No existing member
+changes offset, bit offset or size, and sizeof is unchanged for both.
+Vendor modules neither clear nor copy nf_trace; only nft tracing of
+packets they forward or clone is affected.
+---
+ include/linux/skbuff.h      | 11 ++++++++---
+ include/net/net_namespace.h |  9 ++++++---
+ 2 files changed, 14 insertions(+), 6 deletions(-)
+
+--- a/include/linux/skbuff.h
++++ b/include/linux/skbuff.h
+@@ -969,9 +969,6 @@
+ #if IS_ENABLED(CONFIG_IP_VS)
+ 	__u8			ipvs_property:1;
+ #endif
+-#if IS_ENABLED(CONFIG_NETFILTER_XT_TARGET_TRACE) || IS_ENABLED(CONFIG_NF_TABLES)
+-	__u8			nf_trace:1;
+-#endif
+ #ifdef CONFIG_NET_SWITCHDEV
+ 	__u8			offload_fwd_mark:1;
+ 	__u8			offload_l3_fwd_mark:1;
+@@ -1043,6 +1040,14 @@
+ 	__u16			network_header;
+ 	__u16			mac_header;
+ 
++#if IS_ENABLED(CONFIG_NETFILTER_XT_TARGET_TRACE) || IS_ENABLED(CONFIG_NF_TABLES)
++	/* In the padding before ext_sfos, not with the other flags: there it
++	 * would shift every later field away from the layout the vendor binary
++	 * modules were built with (built without NF_TABLES).
++	 */
++	__u8			nf_trace:1;
++#endif
++
+ #ifdef CONFIG_KCOV
+ 	u64			kcov_handle;
+ #endif
+--- a/include/net/net_namespace.h
++++ b/include/net/net_namespace.h
+@@ -147,9 +147,6 @@
+ #if defined(CONFIG_NF_CONNTRACK) || defined(CONFIG_NF_CONNTRACK_MODULE)
+ 	struct netns_ct		ct;
+ #endif
+-#if defined(CONFIG_NF_TABLES) || defined(CONFIG_NF_TABLES_MODULE)
+-	struct netns_nftables	nft;
+-#endif
+ #if IS_ENABLED(CONFIG_NF_FLOW_TABLE)
+ 	struct netns_ft ft;
+ #endif
+@@ -191,6 +188,12 @@
+ #if IS_ENABLED(CONFIG_SMC)
+ 	struct netns_smc	smc;
+ #endif
++#if defined(CONFIG_NF_TABLES) || defined(CONFIG_NF_TABLES_MODULE)
++	/* Last, in the tail padding: placed after ct it would move gen, bpf,
++	 * xfrm and every later member for the vendor binary modules.
++	 */
++	struct netns_nftables	nft;
++#endif
+ } __randomize_layout;
+ 
+ #include <linux/seq_file_net.h>

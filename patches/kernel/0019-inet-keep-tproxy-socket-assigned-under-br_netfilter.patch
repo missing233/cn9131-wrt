@@ -1,0 +1,65 @@
+inet: keep the socket TPROXY assigned under br_netfilter
+
+With bridge-nf-call-iptables (or -ip6tables) set, br_netfilter runs the
+IP PRE_ROUTING hooks from the bridge, before the frame is passed up.
+TPROXY assigns the transparent listener to the skb there. ip_rcv_core()
+then orphans the skb and ip_sabotage_in() skips PRE_ROUTING in the IP
+stack, so the socket is never assigned again and every connection through
+a TPROXY rule on a bridge fails.
+
+Keep the socket in ip_rcv_core() and ip6_rcv_core() when the skb carries
+the bridge netfilter extension and its destructor is sock_edemux. Only
+TPROXY produces that combination: br_nf_pre_routing() orphans the skb
+right after adding the extension, and early demux runs after
+ip_rcv_core(). The reference is released as for TPROXY without
+br_netfilter (skb_steal_sock() and sock_put(), or sock_edemux() when the
+skb is freed).
+
+One inline helper in net/sock.h; no structure, export or prototype
+changes.
+
+--- a/include/net/sock.h
++++ b/include/net/sock.h
+@@ -2904,6 +2904,20 @@
+ #endif /* CONFIG_INET */
+ }
+ 
++/* TPROXY assigned skb->sk in the IP PRE_ROUTING hooks br_netfilter ran from
++ * the bridge; ip_sabotage_in() keeps the IP stack from running them again.
++ */
++static inline bool
++skb_sk_is_bridge_nf_assigned(const struct sk_buff *skb)
++{
++#if IS_ENABLED(CONFIG_BRIDGE_NETFILTER)
++	return skb->destructor == sock_edemux &&
++	       skb_ext_exist(skb, SKB_EXT_BRIDGE_NF);
++#else
++	return false;
++#endif
++}
++
+ /* This helper checks if a socket is a full socket,
+  * ie _not_ a timewait or request socket.
+  */
+--- a/net/ipv4/ip_input.c
++++ b/net/ipv4/ip_input.c
+@@ -589,7 +589,7 @@
+ 	IPCB(skb)->iif = skb->skb_iif;
+ 
+ 	/* Must drop socket now because of tproxy. */
+-	if (!skb_sk_is_prefetched(skb))
++	if (!skb_sk_is_prefetched(skb) && !skb_sk_is_bridge_nf_assigned(skb))
+ 		skb_orphan(skb);
+ 
+ 	return skb;
+--- a/net/ipv6/ip6_input.c
++++ b/net/ipv6/ip6_input.c
+@@ -329,7 +329,7 @@
+ 	rcu_read_unlock();
+ 
+ 	/* Must drop socket now because of tproxy. */
+-	if (!skb_sk_is_prefetched(skb))
++	if (!skb_sk_is_prefetched(skb) && !skb_sk_is_bridge_nf_assigned(skb))
+ 		skb_orphan(skb);
+ 
+ 	return skb;

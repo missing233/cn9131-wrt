@@ -1,0 +1,42 @@
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 20:00:00 +0000
+Subject: [PATCH] netfilter: conntrack: tcp: do not take the NPU microflow of a
+ packet that has not been forwarded yet
+
+A packet the NPU hands up names the microflow the NPU made for it. For TCP
+the vendor conntrack code copies that id into the connection in
+tcp_packet(), in PRE_ROUTING: before routing, the xfrm policy check and
+the filter. The connection is later offloaded with the ids it holds.
+
+A packet that matches the connection's tuple but is dropped afterwards
+therefore still leaves its microflow in the connection. For a clear packet
+with the tuple of a tunnel flow, the next offload would program that clear
+microflow and the NPU would forward such packets itself.
+
+Every other protocol takes the id in sp_connection_offload(), from the
+packet being transmitted. Drop the early copy for TCP; npu.ko (fwdct)
+copies it in the FORWARD hook, which only a packet that passed the policy
+check reaches.
+
+---
+ net/netfilter/nf_conntrack_proto_tcp.c | 9 ---------
+ 1 file changed, 9 deletions(-)
+
+--- a/net/netfilter/nf_conntrack_proto_tcp.c
++++ b/net/netfilter/nf_conntrack_proto_tcp.c
+@@ -1098,15 +1098,6 @@
+ 			 */
+ 			spapi->sp_reclaim_connection_p(ct);
+ 		}
+-		/* Fill microflow info from skb to ct */
+-		if (spapi && spapi->sp_copy_mflow_skb_to_ct_p && !dpi_injected) {
+-#if IS_ENABLED(CONFIG_BRIDGE_NETFILTER)
+-			struct nf_bridge_info *nf_bridge = nf_bridge_info_get(skb);
+-
+-			if (!(nf_bridge && !nf_bridge->pkt_otherhost))
+-#endif
+-				spapi->sp_copy_mflow_skb_to_ct_p(skb, ct, CTINFO2DIR(ctinfo));
+-		}
+ 	}
+ fp_again:
+ #endif

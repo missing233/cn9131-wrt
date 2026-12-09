@@ -1,0 +1,37 @@
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 25 Nov 2026 14:55:00 +0000
+Subject: [PATCH] x86/reboot: use the CF9 full reset on Sophos XGS 138
+
+The XGS 138 BIOS reset register is CF9 with value 0x06, a warm reset
+that leaves the board's power rails up. An SFP ONU stick in an NPU cage
+(CIG XE-99S) keeps running across it and the NPU and the status LED
+controller are not reset: the NPU does not come back on PCIe until the
+box is power-cycled. The CF9 full reset (0x0e, reboot=pci with the
+default cold mode) restarts the board like a power cycle and the NPU
+returns with the stick in place.
+
+Match the 138 by its BIOS version (Z138-xxx); the XGS 136 (Z136-xxx)
+with the same FADT is not affected and keeps the ACPI reset.
+---
+ arch/x86/kernel/reboot.c | 10 ++++++++++
+ 1 file changed, 10 insertions(+)
+
+--- a/arch/x86/kernel/reboot.c
++++ b/arch/x86/kernel/reboot.c
+@@ -488,6 +488,16 @@
+ 		},
+ 	},
+ 
++	/* Sophos */
++	{	/* Warm reset leaves a running SFP ONU stick holding the NPU */
++		.callback = set_pci_reboot,
++		.ident = "Sophos XGS 138",
++		.matches = {
++			DMI_MATCH(DMI_SYS_VENDOR, "Sophos"),
++			DMI_MATCH(DMI_BIOS_VERSION, "(Z138-"),
++		},
++	},
++
+ 	{ }
+ };
+ 

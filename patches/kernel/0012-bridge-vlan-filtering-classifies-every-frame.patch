@@ -1,0 +1,66 @@
+bridge: VLAN filtering classifies every frame
+
+With CONFIG_SFOS_BRIDGE_VLAN br_allowed_ingress() accepts a frame without
+any VLAN lookup unless skb->ext_sfos.vlan_id is set, and
+__allowed_ingress() clears vlan_filtered, so br_handle_vlan() and
+br_allowed_egress() never tag, untag or filter. The field is only written
+by the vendor proxy/ebtables VLAN target, which this image does not carry,
+so on a vlan_filtering bridge every frame enters with vid 0 and VLANs are
+not isolated from each other.
+
+Restore the upstream 6.6 ingress and egress semantics. The ext_sfos field
+and the config stay; only bridge.ko changes. No structure or exported
+symbol changes.
+
+--- a/net/bridge/br_vlan.c
++++ b/net/bridge/br_vlan.c
+@@ -544,20 +544,7 @@
+ 	struct net_bridge_vlan *v;
+ 	bool tagged;
+ 
+-#if IS_ENABLED(CONFIG_SFOS_BRIDGE_VLAN)
+-	/* Filtering happens at 3 places:
+-	 * 1) br_allowed_ingress() (__allowed_ingress), this function.
+-	 * 2) br_handle_vlan()
+-	 * 3) br_allowed_egress()
+-	 * In br_allowed_ingress(), BROPT_VLAN_ENABLED option is checked to verify if
+-	 *    vlan filtering is enabled or not.
+-	 * In br_handle_vlan() and br_allowed_egress(), skb->vlan_filtered flag is checked.
+-	 * We want to do filtering only on ingress, so setting skb->vlan_filtered flag as false.
+-	 */
+-	BR_INPUT_SKB_CB(skb)->vlan_filtered = false;
+-#else
+ 	BR_INPUT_SKB_CB(skb)->vlan_filtered = true;
+-#endif
+ 	/* If vlan tx offload is disabled on bridge device and frame was
+ 	 * sent from vlan device on the bridge device, it does not have
+ 	 * HW accelerated vlan tag.
+@@ -569,14 +556,7 @@
+ 			return false;
+ 	}
+ 
+-#if IS_ENABLED(CONFIG_SFOS_BRIDGE_VLAN)
+-	if (skb->ext_sfos.vlan_id) {
+-		*vid = skb->ext_sfos.vlan_id;
+-		tagged = true;
+-	} else if (!br_vlan_get_tag(skb, vid)) {
+-#else
+ 	if (!br_vlan_get_tag(skb, vid)) {
+-#endif
+ 		/* Tagged frame */
+ 		if (skb->vlan_proto != br->vlan_proto) {
+ 			/* Protocol-mismatch, empty out vlan_tci for new tag */
+@@ -673,12 +653,7 @@
+ 	 * permitted.
+ 	 */
+ 	*vlan = NULL;
+-#if IS_ENABLED(CONFIG_SFOS_BRIDGE_VLAN)
+-	if (!br_opt_get(br, BROPT_VLAN_ENABLED) ||
+-			!skb->ext_sfos.vlan_id) {
+-#else
+ 	if (!br_opt_get(br, BROPT_VLAN_ENABLED)) {
+-#endif
+ 		BR_INPUT_SKB_CB(skb)->vlan_filtered = false;
+ 		return true;
+ 	}
+ 

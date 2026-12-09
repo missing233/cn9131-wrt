@@ -1,0 +1,245 @@
+net: no log lines about the NPU drivers' internal devices
+
+The NPU drivers keep devices for their own use in a private namespace: the
+GIU mux (mv-pcimux0), the management link (mvmgmt0) and pports without a
+front-port name. Do not log renames, promiscuous/allmulticast changes and
+the 8021q VLAN 0 and prophandler lines for them:
+
+- dev.c: rename, promiscuous and allmulticast lines are skipped for a
+  device netdev_name_internal() reports.
+- netdev_internal.c (built in): while the prebuilt prophandler and 8021q
+  modules are COMING, their log calls that name a device are pointed at a
+  filter. Each site is checked and read back; an unknown build is
+  reported and left alone, a failed readback refuses the module.
+
+A -DXGS_VERBOSE build keeps all lines.
+
+--- a/net/core/Makefile
++++ b/net/core/Makefile
+@@ -26,6 +26,9 @@
+ obj-$(CONFIG_NETDEV_ADDR_LIST_TEST) += dev_addr_lists_test.o
+ 
+ obj-y += net-sysfs.o
++
++# release builds log nothing about the NPU drivers' internal devices
++obj-y += netdev_internal.o
+ obj-$(CONFIG_PAGE_POOL) += page_pool.o
+ obj-$(CONFIG_PROC_FS) += net-procfs.o
+ obj-$(CONFIG_NET_PKTGEN) += pktgen.o
+--- a/net/core/dev.h
++++ b/net/core/dev.h
+@@ -142,4 +142,7 @@
+ }
+ 
+ int rps_cpumask_housekeeping(struct cpumask *mask);
++
++/* devices of the NPU drivers' private namespace: no log lines in a release build */
++bool netdev_name_internal(const char *name);
+ #endif
+--- a/net/core/dev.c
++++ b/net/core/dev.c
+@@ -1271,7 +1271,7 @@
+ 		return err;
+ 	}
+ 
+-	if (oldname[0] && !strchr(oldname, '%'))
++	if (oldname[0] && !strchr(oldname, '%') && !netdev_name_internal(oldname))
+ 		netdev_info(dev, "renamed from %s%s\n", oldname,
+ 			    dev->flags & IFF_UP ? " (while UP)" : "");
+ 
+@@ -8483,8 +8483,9 @@
+ 		}
+ 	}
+ 	if (dev->flags != old_flags) {
+-		netdev_info(dev, "%s promiscuous mode\n",
+-			    dev->flags & IFF_PROMISC ? "entered" : "left");
++		if (!netdev_name_internal(dev->name))
++			netdev_info(dev, "%s promiscuous mode\n",
++				    dev->flags & IFF_PROMISC ? "entered" : "left");
+ 		if (audit_enabled) {
+ 			current_uid_gid(&uid, &gid);
+ 			audit_log(audit_context(), GFP_ATOMIC,
+@@ -8552,8 +8553,9 @@
+ 		}
+ 	}
+ 	if (dev->flags ^ old_flags) {
+-		netdev_info(dev, "%s allmulticast mode\n",
+-			    dev->flags & IFF_ALLMULTI ? "entered" : "left");
++		if (!netdev_name_internal(dev->name))
++			netdev_info(dev, "%s allmulticast mode\n",
++				    dev->flags & IFF_ALLMULTI ? "entered" : "left");
+ 		dev_change_rx_flags(dev, IFF_ALLMULTI);
+ 		dev_set_rx_mode(dev);
+ 		if (notify)
+--- a/net/core/netdev_internal.c
++++ b/net/core/netdev_internal.c
+@@ -0,0 +1,169 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Log lines about the devices the NPU drivers keep for themselves.
++ *
++ * The GIU mux, the management link and pports not yet renamed PortN live in a private
++ * namespace. dev.c asks netdev_name_internal(); the log calls of prophandler and 8021q that
++ * name a device are pointed at a filter while the module is COMING:
++ *   prophandler  "adding prophandler for netdev %s", "removing prophandler for netdev %s",
++ *                "adding prophandler property %s to netdev %s"
++ *   8021q        "adding VLAN 0 to HW filter on device %s"
++ * Each site is checked before and read back after the write.
++ */
++#include <linux/init.h>
++#include <linux/module.h>
++#include <linux/netdevice.h>
++#include <linux/netlink.h>
++#include <linux/printk.h>
++#include <linux/string.h>
++#include <linux/uaccess.h>
++#include <asm/text-patching.h>
++#include "dev.h"
++
++#ifdef XGS_VERBOSE
++
++bool netdev_name_internal(const char *name)
++{
++	return false;
++}
++
++#else
++
++bool netdev_name_internal(const char *name)
++{
++	return !strncmp(name, "mv-pcimux", 9) || !strncmp(name, "mvmgmt", 6) ||
++	       !strncmp(name, "pport_", 6);
++}
++
++static int printk_netdev(const char *fmt, const char *name)
++{
++	if (netdev_name_internal(name))
++		return 0;
++	return _printk(fmt, name);
++}
++
++static int printk_netdev_arg(const char *fmt, const char *arg, const char *name)
++{
++	if (netdev_name_internal(name))
++		return 0;
++	return _printk(fmt, arg, name);
++}
++
++#define MOV_RDI_LEN	7	/* mov $imm32,%rdi */
++#define CALL_LEN	5	/* call rel32 */
++
++struct log_site {
++	const char *sym;	/* "module:function" */
++	unsigned int mov;	/* offset of the mov from the function start; the call follows it */
++	const char *fmt;
++	void *filter;
++};
++
++struct log_mod {
++	const char *mod;
++	const char *name;	/* in the failure line */
++	const struct log_site *sites;
++	unsigned int n;
++};
++
++static const struct log_site prophandler_sites[] = {
++	{ "prophandler:lookup_or_add_netdev_kobj", 0x130,
++	  KERN_INFO "adding prophandler for netdev %s\n", printk_netdev },
++	{ "prophandler:release_netdev_kobj", 0xa6,
++	  KERN_INFO "removing prophandler for netdev %s\n", printk_netdev },
++	{ "prophandler:__alloc_netdev_dynobj", 0x2c,
++	  KERN_INFO "adding prophandler property %s to netdev %s\n", printk_netdev_arg },
++};
++
++/* the device itself is the argument: its name is the first member */
++static const struct log_site vlan_sites[] = {
++	{ "8021q:vlan_device_event", 0x81,
++	  KERN_INFO "8021q: adding VLAN 0 to HW filter on device %s\n", printk_netdev },
++};
++
++static const struct log_mod log_mods[] = {
++	{ "prophandler", "prophandler_log", prophandler_sites, ARRAY_SIZE(prophandler_sites) },
++	{ "8021q", "8021q_log", vlan_sites, ARRAY_SIZE(vlan_sites) },
++};
++
++/* address of the rel32 of the call, or an error */
++static u8 *log_site_check(const struct log_site *s)
++{
++	unsigned long fn = module_kallsyms_lookup_name(s->sym);
++	size_t len = strlen(s->fmt) + 1;
++	char buf[64];
++	s32 imm, rel;
++	u8 *p;
++
++	if (!fn)
++		return ERR_PTR(-ENOENT);
++	p = (u8 *)fn + s->mov;
++	if (p[0] != 0x48 || p[1] != 0xc7 || p[2] != 0xc7 || p[MOV_RDI_LEN] != 0xe8)
++		return ERR_PTR(-ENOEXEC);
++	memcpy(&imm, p + 3, sizeof(imm));
++	memcpy(&rel, p + MOV_RDI_LEN + 1, sizeof(rel));
++	if ((unsigned long)p + MOV_RDI_LEN + CALL_LEN + rel != (unsigned long)_printk)
++		return ERR_PTR(-ENOEXEC);
++	if (len > sizeof(buf) || copy_from_kernel_nofault(buf, (void *)(long)imm, len) ||
++	    memcmp(buf, s->fmt, len))
++		return ERR_PTR(-ENOEXEC);
++	return p + MOV_RDI_LEN + 1;
++}
++
++/* every site of the module or none */
++static int log_mod_fix(const struct log_mod *m)
++{
++	u8 *at[ARRAY_SIZE(prophandler_sites)];
++	s32 rel[ARRAY_SIZE(prophandler_sites)];
++	unsigned int i;
++
++	for (i = 0; i < m->n; i++) {
++		long d;
++
++		at[i] = log_site_check(&m->sites[i]);
++		if (IS_ERR(at[i]))
++			return PTR_ERR(at[i]);
++		d = (long)m->sites[i].filter - (long)(at[i] + sizeof(s32));
++		rel[i] = d;
++		if (rel[i] != d)
++			return -ERANGE;
++	}
++	for (i = 0; i < m->n; i++)
++		text_poke_copy(at[i], &rel[i], sizeof(rel[i]));
++	for (i = 0; i < m->n; i++)
++		if (memcmp(at[i], &rel[i], sizeof(rel[i])))
++			return -EIO;
++	return 0;
++}
++
++static int netdev_log_fix(struct notifier_block *nb, unsigned long state, void *data)
++{
++	struct module *mod = data;
++	unsigned int i;
++	int err;
++
++	if (state != MODULE_STATE_COMING)
++		return NOTIFY_DONE;
++	for (i = 0; i < ARRAY_SIZE(log_mods); i++) {
++		if (strcmp(mod->name, log_mods[i].mod))
++			continue;
++		err = log_mod_fix(&log_mods[i]);
++		if (err)
++			pr_err("npu: %s failed to start (%d)\n", log_mods[i].name, err);
++		/* a call half written is worse than the module missing */
++		return err == -EIO ? notifier_from_errno(err) : NOTIFY_DONE;
++	}
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block netdev_log_fix_nb = {
++	.notifier_call = netdev_log_fix,
++};
++
++static int __init netdev_log_fix_init(void)
++{
++	return register_module_notifier(&netdev_log_fix_nb);
++}
++core_initcall(netdev_log_fix_init);
++
++#endif /* XGS_VERBOSE */

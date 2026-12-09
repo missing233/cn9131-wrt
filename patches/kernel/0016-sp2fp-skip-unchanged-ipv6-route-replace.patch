@@ -1,0 +1,181 @@
+sp2fp: skip IPv6 route replaces that change nothing (load-time fix)
+
+The vendor sp2fp module (closed) advances the global L3 forwarding revision on every IPv4/IPv6
+FIB REPLACE or DEL. The IPv6 FIB notifies a replace with an identical route, and netifd rewrites
+the LAN prefix route on every RA, so each RA sends offloaded connections back through the host.
+
+While the module is COMING, a built-in module notifier points the notifier block
+sp2fp_route_init() registers at a filter that drops an IPv6 replace with an identical route, after
+checking the vendor bytes, and reads the change back. Another build is left alone and reported;
+a failed readback refuses the load.
+
+diff -Nru a/net/sfos/fastpath/Makefile b/net/sfos/fastpath/Makefile
+--- a/net/sfos/fastpath/Makefile
++++ b/net/sfos/fastpath/Makefile
+@@ -3,3 +3,6 @@
+ #Fastpath Core APIs
+ 
+ obj-y  += fastpath_core.o sp2fp_neigh.o
++
++# load-time fix for the vendor sp2fp module
++obj-y  += sp2fp_route.o
+diff -Nru a/net/sfos/fastpath/sp2fp_route.c b/net/sfos/fastpath/sp2fp_route.c
+--- a/net/sfos/fastpath/sp2fp_route.c
++++ b/net/sfos/fastpath/sp2fp_route.c
+@@ -0,0 +1,156 @@
++// SPDX-License-Identifier: GPL-2.0-only
++/*
++ * Load-time fix for the vendor sp2fp module: IPv6 route replaces that change nothing.
++ *
++ * route_change_nb advances the global L3 forwarding revision on every route REPLACE or DEL; the
++ * IPv6 FIB notifies identical replaces (netifd rewrites the LAN prefix route on every RA). While
++ * the module is COMING its notifier is pointed at sp2fp_route_event(), which drops those. The site
++ * is checked first and read back; any other build is left alone and reported.
++ */
++#include <linux/init.h>
++#include <linux/module.h>
++#include <linux/string.h>
++#include <net/fib_notifier.h>
++#include <net/ip6_fib.h>
++#include <net/ipv6.h>
++#include <asm/text-patching.h>
++
++#define FIX_MOD "sp2fp"
++#define FIX_NAME "sp2fp_route"
++
++/* A release build reports a failure in one line; -DXGS_VERBOSE keeps the detail. */
++#ifdef XGS_VERBOSE
++#define fix_err(err, fmt, ...)	pr_err(fmt, ##__VA_ARGS__)
++#define fix_info(fmt, ...)	pr_info(fmt, ##__VA_ARGS__)
++#else
++#define fix_err(err, fmt, ...)	pr_err("npu: %s failed to start (%d)\n", FIX_NAME, err)
++#define fix_info(fmt, ...)	no_printk(fmt, ##__VA_ARGS__)
++#endif
++
++/* from the start of sp2fp_route_init: mov $route_nb,%rsi; ...;
++ * movq $route_change_nb,route_nb.notifier_call(%rip) */
++#define SITE_RSI	0x0b
++#define SITE_MOVQ	0x19
++#define SITE_IMM	0x20
++#define SITE_NEXT	0x24
++
++static int (*route_change_nb)(struct notifier_block *nb, unsigned long event, void *ptr);
++
++/* fib6_locate_1() with exact match; the caller holds the table lock */
++static const struct fib6_node *fib6_exact_node(const struct fib6_node *fn,
++					       const struct in6_addr *addr, int plen)
++{
++	while (fn) {
++		const struct fib6_info *leaf = rcu_dereference(fn->leaf);
++
++		if (leaf) {
++			if (plen < fn->fn_bit || !ipv6_prefix_equal(&leaf->fib6_dst.addr, addr, fn->fn_bit))
++				return NULL;
++			if (plen == fn->fn_bit)
++				return fn;
++		} else if (plen <= fn->fn_bit) {
++			return NULL;
++		}
++		if (addr->s6_addr[fn->fn_bit >> 3] & (0x80 >> (fn->fn_bit & 7)))
++			fn = rcu_dereference(fn->right);
++		else
++			fn = rcu_dereference(fn->left);
++	}
++	return NULL;
++}
++
++static bool fib6_same_forwarding(const struct fib6_info *a, const struct fib6_info *b)
++{
++	const struct fib6_nh *x = a->fib6_nh, *y = b->fib6_nh;
++
++	return !a->nh && !b->nh && !a->fib6_nsiblings && !b->fib6_nsiblings &&
++	       !a->fib6_src.plen && !b->fib6_src.plen &&
++	       a->fib6_dst.plen == b->fib6_dst.plen && ipv6_addr_equal(&a->fib6_dst.addr, &b->fib6_dst.addr) &&
++	       a->fib6_metric == b->fib6_metric && a->fib6_type == b->fib6_type &&
++	       a->fib6_protocol == b->fib6_protocol && !((a->fib6_flags ^ b->fib6_flags) & ~RTF_EXPIRES) &&
++	       a->fib6_prefsrc.plen == b->fib6_prefsrc.plen &&
++	       ipv6_addr_equal(&a->fib6_prefsrc.addr, &b->fib6_prefsrc.addr) &&
++	       a->dst_nocount == b->dst_nocount && a->dst_nopolicy == b->dst_nopolicy &&
++	       !memcmp(a->fib6_metrics->metrics, b->fib6_metrics->metrics, sizeof(a->fib6_metrics->metrics)) &&
++	       x->fib_nh_dev == y->fib_nh_dev && x->fib_nh_gw_family == y->fib_nh_gw_family &&
++	       ipv6_addr_equal(&x->fib_nh_gw6, &y->fib_nh_gw6) && x->fib_nh_flags == y->fib_nh_flags &&
++	       x->fib_nh_weight == y->fib_nh_weight && !x->fib_nh_lws && !y->fib_nh_lws;
++}
++
++static int sp2fp_route_event(struct notifier_block *nb, unsigned long event, void *ptr)
++{
++	struct fib_notifier_info *info = ptr;
++
++	if (event == FIB_EVENT_ENTRY_REPLACE && info->family == AF_INET6) {
++		const struct fib6_info *rt = container_of(info, struct fib6_entry_notifier_info, info)->rt;
++		const struct fib6_info *old = NULL;
++		const struct fib6_node *fn;
++
++		/* a route not linked yet takes the place of the first route of its node */
++		if (!rcu_access_pointer(rt->fib6_node) && !rt->fib6_src.plen) {
++			fn = fib6_exact_node(&rt->fib6_table->tb6_root, &rt->fib6_dst.addr, rt->fib6_dst.plen);
++			if (fn && (fn->fn_flags & RTN_RTINFO))
++				old = rcu_dereference(fn->leaf);
++		}
++		if (old && fib6_same_forwarding(old, rt))
++			return NOTIFY_DONE;
++	}
++	return route_change_nb(nb, event, ptr);
++}
++
++static int sp2fp_route_fix(struct notifier_block *nb, unsigned long state, void *data)
++{
++	static const u8 rsi[] = { 0x48, 0xc7, 0xc6 };
++	static const u8 movq[] = { 0x48, 0xc7, 0x05 };
++	/* route_change_nb after __fentry__: family, event and route type tests */
++	static const u8 body[] = {
++		0x8b, 0x02, 0x89, 0xc1, 0x83, 0xe1, 0xf7, 0x83, 0xf9, 0x02, 0x75, 0x0b, 0x48, 0x85, 0xf6,
++		0x74, 0x09, 0x48, 0x83, 0xfe, 0x03, 0x74, 0x03, 0x31, 0xc0, 0xc3, 0x83, 0xf8, 0x02, 0x74,
++		0x37, 0x83, 0xf8, 0x0a, 0x75, 0x17, 0x48, 0x8b, 0x42, 0x10, 0x0f, 0xb6, 0x80, 0x85, 0x00,
++		0x00, 0x00, 0x8d, 0x50, 0xf9, 0x80, 0xfa, 0x01, 0x76, 0xe0, 0x3c, 0x05, 0x74, 0xdc,
++	};
++	struct module *mod = data;
++	unsigned long init, cb;
++	s32 nbaddr, disp, imm;
++
++	if (state != MODULE_STATE_COMING || strcmp(mod->name, FIX_MOD))
++		return NOTIFY_DONE;
++	init = module_kallsyms_lookup_name(FIX_MOD ":sp2fp_route_init");
++	cb = module_kallsyms_lookup_name(FIX_MOD ":route_change_nb");
++	if (!init || !cb) {
++		fix_err(-ENOENT, FIX_MOD ": symbols not found, route event fix not applied\n");
++		return NOTIFY_DONE;
++	}
++	memcpy(&nbaddr, (void *)init + SITE_RSI + sizeof(rsi), sizeof(nbaddr));
++	memcpy(&disp, (void *)init + SITE_MOVQ + sizeof(movq), sizeof(disp));
++	memcpy(&imm, (void *)init + SITE_IMM, sizeof(imm));
++	if (memcmp((void *)init + SITE_RSI, rsi, sizeof(rsi)) || memcmp((void *)init + SITE_MOVQ, movq, sizeof(movq)) ||
++	    (long)init + SITE_NEXT + disp != (long)nbaddr || (long)imm != (long)cb ||
++	    memcmp((void *)cb + 5, body, sizeof(body))) {
++		fix_err(-ENOEXEC, FIX_MOD ": unknown build, route event fix not applied\n");
++		return NOTIFY_DONE;
++	}
++	imm = (long)sp2fp_route_event;
++	if ((long)imm != (long)sp2fp_route_event) {
++		fix_err(-ERANGE, FIX_MOD ": route event filter out of range, fix not applied\n");
++		return NOTIFY_DONE;
++	}
++	route_change_nb = (void *)cb;
++	text_poke_copy((void *)init + SITE_IMM, &imm, sizeof(imm));
++	if (memcmp((void *)init + SITE_IMM, &imm, sizeof(imm))) {
++		fix_err(-EIO, FIX_MOD ": route event fix readback failed\n");
++		return notifier_from_errno(-EIO);	/* refuse a half-written module */
++	}
++	fix_info(FIX_MOD ": route event fix applied\n");
++	return NOTIFY_DONE;
++}
++
++static struct notifier_block sp2fp_route_fix_nb = {
++	.notifier_call = sp2fp_route_fix,
++};
++
++static int __init sp2fp_route_fix_init(void)
++{
++	return register_module_notifier(&sp2fp_route_fix_nb);
++}
++core_initcall(sp2fp_route_fix_init);
