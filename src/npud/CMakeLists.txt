@@ -1,0 +1,28 @@
+cmake_minimum_required(VERSION 3.10)
+project(npud C)
+# OpenWrt build (package/npud, cmake.mk) or a host build against installed libubox/ubus/uci.
+set(CMAKE_C_STANDARD 11)
+add_compile_options(-Wall -Wextra -Wno-unused-parameter -D_GNU_SOURCE)
+find_path(UBUS_INCLUDE libubus.h)
+find_library(UBOX ubox)
+find_library(UBUS ubus)
+find_library(UCI uci)
+find_library(BLOBMSG_JSON blobmsg_json)
+if(NOT DEFINED ML2_DIR)
+ set(ML2_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../switch/ml2")
+endif()
+include_directories(src ${UBUS_INCLUDE} ${ML2_DIR})
+# NPU shaping tiers on in this build (sqm_npu.c): those that passed on the device, e.g. "plain;vlan;pppoe"
+foreach(t ${NPUD_SQM_TIERS})
+ if(NOT t MATCHES "^(plain|vlan|pppoe|port0|tunnel|bond|diffserv)$")
+  message(FATAL_ERROR "NPUD_SQM_TIERS: unknown tier ${t}")
+ endif()
+ add_compile_definitions(NPUD_SQM_TIER_${t}=1)
+endforeach()
+set(ML2 ${ML2_DIR}/client.c ${ML2_DIR}/typed.c ${ML2_DIR}/ml2io.c ${ML2_DIR}/ml2proto.c ${ML2_DIR}/crypto.c ${ML2_DIR}/bootstrap.c ${ML2_DIR}/sfp_eeprom.c ${ML2_DIR}/npuns.c)
+set(CORE src/lt.c src/lpat.c src/util.c src/board.c src/ip6.c src/accel.c src/native_ppp.c src/native_tunnel.c
+	src/npuctl.c src/wan_qos.c src/native_qos.c src/usfp_watch.c src/sfp.c src/sfp_speed.c src/bootready.c src/sqm_npu.c src/accel_control.c
+	src/npuchan.c src/conf.c src/rss.c src/xfrm.c src/steer.c src/usfpd.c src/sfpd.c src/npumod.c src/passthrough.c src/pppoe_pt.c src/t4_pt.c src/espmap.c src/hostaddr.c src/perpkt.c)
+add_executable(npud ${CORE} ${ML2} src/npuchan_ml2.c src/main.c src/io_sys.c src/nl.c src/xfrm_nl.c src/pppoe_sid.c src/conf_uci.c src/pppoe_pt_sys.c)
+target_link_libraries(npud ${UBUS} ${UBOX} ${UCI} ${BLOBMSG_JSON} pthread m)
+install(TARGETS npud RUNTIME DESTINATION sbin)
