@@ -1,0 +1,31 @@
+{
+ "asic":{"chip":"88E6193X","cpu_port":0,"mdio":"mdio22:0:2","ports":10,"uplink_dpdk":0},
+ "board_name":"sophos,xgs136",
+ "defaults":{"lan":"Port9"},
+ "description":"Sophos XGS 136 (CN9131 NPU + 88E6193X)",
+ "match":{"dmi":[{"bios_version":"Z136","sys_vendor":"^Sophos"},{"board_serial":"AMDA0201%-000[1-4]","sys_vendor":"^Sophos"}],"partno":["^AMDA0201%-000[1-4]$"]},
+ "model":"xgs136",
+ "model_name":"Sophos XGS 136",
+ "name_prefix":"Port",
+ "npu":{"chip":"CN9131"},
+ "panel":{"com":{"height":56,"tty":"ttyS0","width":68,"x":279,"y":70},"height":230,"shapes":[{"a":{"fill":"#f4f5f7","height":212,"rx":10,"stroke":"#c9ced6","stroke-width":2,"width":1612,"x":4,"y":6},"tag":"rect"},{"a":{"fill":"#5a5f66","font-size":20,"font-weight":"bold","x":26,"y":40},"tag":"text","text":"XGS 136"},{"a":{"cx":112,"cy":146,"fill":"#d8dbe0","r":22,"stroke":"#9aa0a8","stroke-width":2},"tag":"circle"},{"a":{"cx":112,"cy":146,"fill":"#7d838b","r":9},"tag":"circle"},{"a":{"fill":"#555","font-size":13,"text-anchor":"middle","x":112,"y":110},"tag":"text","text":"DC IN 1"},{"a":{"cx":204,"cy":146,"fill":"#d8dbe0","r":22,"stroke":"#9aa0a8","stroke-width":2},"tag":"circle"},{"a":{"cx":204,"cy":146,"fill":"#7d838b","r":9},"tag":"circle"},{"a":{"fill":"#555","font-size":13,"text-anchor":"middle","x":204,"y":110},"tag":"text","text":"DC IN 2"},{"a":{"fill":"#e3e5e9","height":136,"rx":3,"stroke":"#aab0b8","width":94,"x":266,"y":58},"tag":"rect"},{"a":{"fill":"#3a3d42","height":56,"rx":3,"width":68,"x":279,"y":70},"tag":"rect"},{"a":{"fill":"#3d6fb6","height":26,"rx":2,"width":64,"x":281,"y":140},"tag":"rect"},{"a":{"fill":"#555","font-size":13,"text-anchor":"middle","x":313,"y":52},"tag":"text","text":"COM"},{"a":{"fill":"#555","font-size":13,"text-anchor":"middle","x":313,"y":210},"tag":"text","text":"USB"},{"a":{"cx":892,"cy":156,"fill":"#333","r":4},"tag":"circle"},{"a":{"fill":"#555","font-size":12,"text-anchor":"middle","x":892,"y":182},"tag":"text","text":"RESET"},{"a":{"fill":"#eef0f3","height":172,"rx":6,"stroke":"#aab0b8","stroke-width":2,"width":384,"x":1170,"y":26},"tag":"rect"},{"a":{"cx":1194,"cy":112,"fill":"#d8dbe0","r":13,"stroke":"#9aa0a8"},"tag":"circle"},{"a":{"cx":1530,"cy":112,"fill":"#d8dbe0","r":13,"stroke":"#9aa0a8"},"tag":"circle"},{"a":{"fill":"#e3e5e9","height":146,"stroke":"#aab0b8","width":294,"x":540,"y":40},"tag":"rect"},{"a":{"fill":"#e3e5e9","height":146,"stroke":"#aab0b8","width":78,"x":938,"y":40},"tag":"rect"},{"a":{"fill":"#e3e5e9","height":146,"stroke":"#aab0b8","width":78,"x":1040,"y":40},"tag":"rect"},{"a":{"fill":"#666","font-size":10,"text-anchor":"middle","transform":"rotate(-90 1030 116)","x":1030,"y":116},"tag":"text","text":"2.5GE"}],"width":1620},
+ "ports":[
+  {"asic":1,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":0},"lif":0,"max_mbps":1000,"media":"rj45","name":"Port1","panel":{"label":"1","top":true,"x":546,"y":46}},
+  {"asic":2,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":1},"lif":1,"max_mbps":1000,"media":"rj45","name":"Port2","panel":{"label":"2","top":false,"x":546,"y":124}},
+  {"asic":3,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":2},"lif":2,"max_mbps":1000,"media":"rj45","name":"Port3","panel":{"label":"3","top":true,"x":618,"y":46}},
+  {"asic":4,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":3},"lif":3,"max_mbps":1000,"media":"rj45","name":"Port4","panel":{"label":"4","top":false,"x":618,"y":124}},
+  {"asic":5,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":4},"lif":4,"max_mbps":1000,"media":"rj45","name":"Port5","panel":{"label":"5","top":true,"x":690,"y":46}},
+  {"asic":6,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":5},"lif":5,"max_mbps":1000,"media":"rj45","name":"Port6","panel":{"label":"6","top":false,"x":690,"y":124}},
+  {"asic":7,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":6},"lif":6,"max_mbps":1000,"media":"rj45","name":"Port7","panel":{"label":"7","top":true,"x":762,"y":46}},
+  {"asic":8,"kind":"asic","led":{"chip":"88e6193x","default":227,"phy":7},"lif":7,"max_mbps":1000,"media":"rj45","name":"Port8","panel":{"label":"8","top":false,"x":762,"y":124}},
+  {"asic":9,"kind":"asic","led":{"chip":"88e6193x","default":225,"phy":9},"lif":9,"max_mbps":2500,"media":"sfp","name":"PortF1","panel":{"label":"F1","top":true,"x":454,"y":46},"sfp":{"an":["auto","on","off"],"duplex":["full"],"serdes":["auto","1000base-x","sgmii","2500base-x"]}},
+  {"asic":10,"kind":"asic","led":{"chip":"88e6193x","default":225,"phy":8},"lif":8,"max_mbps":2500,"media":"sfp","name":"PortF2","panel":{"label":"F2","top":false,"x":454,"y":124},"sfp":{"an":["auto","on","off"],"duplex":["full"],"serdes":["auto","1000base-x","sgmii","2500base-x"]}},
+  {"dpdk":1,"kind":"npu","led":{"chip":"aqr412c","mdio":0,"phy":10},"lif":10,"max_mbps":1000,"media":"rj45","name":"Port9","panel":{"label":"9","top":true,"x":944,"y":46}},
+  {"dpdk":3,"kind":"npu","led":{"chip":"aqr412c","mdio":1,"phy":12},"lif":12,"max_mbps":1000,"media":"rj45","name":"Port10","panel":{"label":"10","top":false,"x":944,"y":124}},
+  {"dpdk":4,"kind":"npu","led":{"chip":"aqr412c","mdio":2,"phy":13},"lif":13,"max_mbps":2500,"media":"rj45","name":"Port11","panel":{"label":"11/PoE1","top":true,"x":1046,"y":46},"poe":{"label":"11"}},
+  {"dpdk":2,"kind":"npu","led":{"chip":"aqr412c","mdio":3,"phy":11},"lif":11,"max_mbps":2500,"media":"rj45","name":"Port12","panel":{"label":"12/PoE2","top":false,"x":1046,"y":124},"poe":{"label":"12"}}
+ ],
+ "rss":{"default_mask":31},
+ "sensors":{"fans":[{"id":"system","label":"System fan","max_temp":95,"min_pwm":32}],"npu":{"label":"NPU","zones":["ap-thermal-ic","ap-thermal-cpu0","ap-thermal-cpu1","ap-thermal-cpu2","ap-thermal-cpu3","f2400078.thermal","f4400078.thermal"]},"phy":[{"id":"switch","label":"1","smi_port":1,"title":"Switch (88E6193X)"}],"temps":[{"id":"cpu","label":"CPU"},{"id":"systin","label":"System (SYSTIN)"},{"id":"cputin","label":"Board (CPUTIN)"},{"id":"auxtin1","label":"Board (AUXTIN1)"}]},
+ "status_led":{"green":"xgs:green:status","red":"xgs:red:status"}
+}
