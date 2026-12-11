@@ -1,0 +1,12 @@
+#!/bin/sh
+# ttyd resolves its interface option to a device only at start, so a LAN address change leaves
+# it bound to the old address. Restart it when an interface it is bound to gets a new address.
+[ "$ACTION" = ifup ] || { [ "$ACTION" = ifupdate ] && [ "$IFUPDATE_ADDRESSES" = 1 ]; } || exit 0
+[ -x /etc/init.d/ttyd ] && /etc/init.d/ttyd enabled || exit 0
+
+# option interface is either '@<logical interface>' or a device name
+for bind in $(uci -q show ttyd | sed -n "s/^ttyd\.[^.]*\.interface='\(.*\)'$/\1/p"); do
+	case "$bind" in
+	"@$INTERFACE"|"$DEVICE") exec /etc/init.d/ttyd restart ;;
+	esac
+done

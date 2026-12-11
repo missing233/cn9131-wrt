@@ -1,0 +1,5 @@
+#!/bin/sh
+# Serial console login goes through /bin/login (OpenWrt system.ttylogin): with a root password set
+# it is asked for; without one login lets root in, as on stock OpenWrt.
+uci -q set system.@system[0].ttylogin='1' && uci commit system
+exit 0

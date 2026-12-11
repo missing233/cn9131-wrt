@@ -1,0 +1,21 @@
+#!/bin/busybox sh
+# rdinit: the vendor kernel's embedded /init runs the SFOS decryption flow and its own root mount
+# fails here. Mount the OpenWrt root (rootdev=, default /dev/sda2; squashfs, else ext4) with the
+# static busybox of this initrd and switch_root to /sbin/init. On failure stay in a shell for
+# serial rescue.
+B=/bin/busybox
+$B mount -t proc proc /proc
+$B mount -t devtmpfs devtmpfs /dev
+dev=/dev/sda2
+for a in $($B cat /proc/cmdline); do case "$a" in rootdev=*) dev="${a#rootdev=}";; esac; done
+n=0
+while [ ! -b "$dev" ] && [ $n -lt 100 ]; do $B sleep 0.1; n=$((n+1)); done
+$B mkdir -p /newroot
+if [ "$($B dd if="$dev" bs=4 count=1 2>/dev/null)" = hsqs ]; then
+  $B mount -t squashfs -o ro "$dev" /newroot || { echo "xgs-init: cannot mount squashfs $dev, dropping to shell"; exec $B sh; }
+elif ! $B mount -t ext4 -o rw "$dev" /newroot; then
+  echo "xgs-init: cannot mount $dev, dropping to shell"; exec $B sh
+fi
+$B umount /dev
+$B umount /proc
+exec $B switch_root /newroot /sbin/init

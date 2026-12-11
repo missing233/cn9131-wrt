@@ -1,0 +1,8 @@
+#!/bin/sh
+# The status lamp LEDs were renamed from xgs136:{green,red}:status to xgs:{green,red}:status; follow
+# LED sections kept from an older configuration.
+for s in $(uci -q show system | sed -n "s/^system\.\([^.]*\)\.sysfs='xgs136:\(green\|red\):status'$/\1/p"); do
+	uci set "system.$s.sysfs=$(uci get "system.$s.sysfs" | sed 's/^xgs136:/xgs:/')"
+done
+uci -q changes system | grep -q . && uci commit system
+exit 0

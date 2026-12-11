@@ -1,0 +1,58 @@
+#!/bin/sh
+# IPsec on an offloading WAN: after ifup, rekey CHILD_SAs that are not offloaded; the kernel
+# can offload only at SA creation. An l3dev-bound WAN: wait for npud's binding first, charon
+# installs the SAs as soon as the address appears, usually before the binding. A VLAN device
+# netifd recreated: the SAs of the old one went on in software. With a MAP-E port set every
+# CHILD_SA is rekeyed: the kernel decides per SA whether its NAT-T port is in the set.
+[ "$ACTION" = ifup ] && [ -n "$DEVICE" ] || exit 0
+command -v swanctl > /dev/null || exit 0
+# acceleration switch off: IPsec offload is refused by usfp, a rekey would change nothing
+[ "$(cat /sys/module/npu/parameters/ruleev_offload 2> /dev/null)" = 0 ] && exit 0
+STATUS=/proc/npu/l3dev/status
+case "$(cat /sys/class/net/$DEVICE/type 2> /dev/null)" in
+# ARPHRD_PPP, ARPHRD_TUNNEL6: the only device types l3dev binds
+512|769) [ -r $STATUS ] || exit 0; bound=1 ;;
+1) ethtool -k "$DEVICE" 2> /dev/null | grep -q '^esp-hw-offload: on' || exit 0; bound=0 ;;
+*) exit 0 ;;
+esac
+
+rekey_software() {
+	local addrs reqids sas r name all
+
+	addrs=$(ip -o addr show dev "$DEVICE" scope global | awk '{ split($4, a, "/"); printf "%s ", a[1] }')
+	[ -n "$addrs" ] || return
+	case "$(sed -n "s/^$DEVICE .* psid=\([0-9]*\/[0-9]*\/[0-9]*\).*/\1/p" $STATUS 2> /dev/null)" in
+	""|*/0/*) all=0 ;;
+	*) all=1 ;;
+	esac
+	reqids=$(ip xfrm state | awk -v A="$addrs" -v ALL="$all" '
+		BEGIN { n = split(A, a, " "); for (i = 1; i <= n; i++) loc[a[i]] = 1 }
+		function flush() { if (r != "" && hit && (!off || ALL)) print r; r = ""; hit = 0; off = 0 }
+		/^src / { flush(); hit = ($2 in loc) || ($4 in loc) }
+		/ reqid / { for (i = 1; i <= NF; i++) if ($i == "reqid") r = $(i + 1) }
+		/crypto offload parameters/ { off = 1 }
+		END { flush() }' | sort -u)
+	[ -n "$reqids" ] || return
+	sas=$(swanctl --list-sas)
+	for r in $reqids; do
+		name=$(printf '%s\n' "$sas" | sed -n "s/^  \([^:]*\): #[0-9]*, reqid $r,.*/\1/p" | head -1)
+		[ -n "$name" ] && swanctl --rekey --child "$name" > /dev/null 2>&1 &&
+			logger -t ipsec-l3dev "$DEVICE: rekey $name for NPU offload"
+	done
+}
+
+(
+	i=0
+	while [ $bound = 1 ] && ! grep -q "^$DEVICE " $STATUS 2> /dev/null; do
+		i=$((i + 1))
+		[ $i -ge 20 ] && exit 0
+		sleep 1
+	done
+	rekey_software
+	# Second pass for SAs negotiated while the first ran: an IKE or CREATE_CHILD_SA
+	# exchange in flight then completes within 24.2 s even with two packets lost
+	# (charon defaults: retransmits at 4 s and 11.2 s, timeout 4, base 1.8), and a
+	# global IPv6 address from RA/DHCPv6 on the WAN may arrive after ifup.
+	sleep 30
+	rekey_software
+) &

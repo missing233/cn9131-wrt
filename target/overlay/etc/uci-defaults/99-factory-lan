@@ -1,0 +1,31 @@
+#!/bin/sh
+# Factory LAN fix-up (runs once after first boot or a reset). config_generate may bind a single lan
+# port directly without a bridge; make sure network has br-lan (type bridge, holding that port) and
+# lan uses it. Nothing changes when br-lan exists. Also disables packet steering (the vendor driver sets
+# PF queue affinity). No wan/wan6.
+
+dev=$(uci -q get network.lan.device)
+[ -n "$dev" ] || dev=$(uci -q get network.lan.ifname)
+[ -n "$dev" ] || exit 0
+
+case "$dev" in
+br-*) ;;
+*)
+	# reuse an existing br-lan device section, only point lan at it
+	br=
+	for s in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.name='br-lan'$/\1/p"); do br=$s; done
+	if [ -z "$br" ]; then
+		br=$(uci add network device)
+		uci set network.$br.name='br-lan'
+		uci set network.$br.type='bridge'
+		uci add_list network.$br.ports="$dev"
+	fi
+	uci set network.lan.device='br-lan'
+	uci -q delete network.lan.ifname
+	;;
+esac
+
+uci -q get network.globals >/dev/null || { uci set network.globals=globals; }
+uci set network.globals.packet_steering='0'
+uci commit network
+exit 0

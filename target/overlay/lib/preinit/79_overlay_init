@@ -1,0 +1,100 @@
+# Runs before 80_mount_root. 1) RESET key latch (MCU 0x40 reg 0xfb) -> factory reset of overlay. 2)
+# Build an ext4 overlay where fstools would pick f2fs, which this kernel lacks.
+
+xgs_msg() {
+	echo "preinit: $2" > /dev/kmsg 2>/dev/null
+	echo "$1|$2" >> "${XGS_PREINIT_MSGS:-/tmp/preinit.msgs}"
+}
+
+# i2c adapter found by name: the MCU 0x40 is on the PIIX4 auxiliary controller "port 1 at 0b20"
+# (i2c-2 on this board); fall back to 2.
+xgs_reset_bus() {
+	local d n
+	for d in /sys/bus/i2c/devices/i2c-*; do
+		[ -f "$d/name" ] || continue
+		n=$(cat "$d/name")
+		case "$n" in
+		"SMBus PIIX4 adapter port 1 at 0b20") echo "${d##*/i2c-}"; return 0;;
+		esac
+	done
+	echo 2
+}
+
+xgs_i2c() {
+	local t
+	for t in /usr/sbin/i2c$1 /opt/sophos/bin/i2c$1; do
+		[ -x "$t" ] && { echo "$t"; return 0; }
+	done
+	return 1
+}
+
+xgs_reset_flag() {
+	local get set bus a b c dev mm
+	[ "${XGS_RESET_KEY:-1}" = 1 ] || return 0   # tests: XGS_RESET_KEY=0 skips it (no i2c)
+	grep -q 'factory_reset_key=0' /proc/cmdline 2>/dev/null && return 0
+	get=$(xgs_i2c get) && set=$(xgs_i2c set) || return 0
+	bus=$(xgs_reset_bus)
+	# in preinit /dev is procd's early tmpfs and has no i2c-dev node: mknod it from sysfs, as SFOS
+	# does. Without it the flag is skipped silently.
+	if [ ! -c "/dev/i2c-$bus" ] && [ -f "/sys/class/i2c-dev/i2c-$bus/dev" ]; then
+		mm=$(cat "/sys/class/i2c-dev/i2c-$bus/dev")
+		mknod "/dev/i2c-$bus" c "${mm%%:*}" "${mm##*:}" 2>/dev/null
+	fi
+	[ -c "/dev/i2c-$bus" ] || { xgs_msg warning "reset key: /dev/i2c-$bus unavailable; flag not checked"; return 0; }
+	a=$($get -f -y "$bus" 0x40 0xfb 2>/dev/null)
+	[ "$a" = 0x01 ] || return 0
+	sleep 1
+	b=$($get -f -y "$bus" 0x40 0xfb 2>/dev/null)
+	[ "$b" = 0x01 ] || { xgs_msg warning "reset key flag read 0x01 then $b on i2c-$bus; ignored"; return 0; }
+	$set -f -y "$bus" 0x40 0xfb 0x00 >/dev/null 2>&1
+	c=$($get -f -y "$bus" 0x40 0xfb 2>/dev/null)
+	if [ "$c" != 0x00 ]; then
+		xgs_msg crit "RESET key held (flag set on i2c-$bus 0x40 reg 0xfb) but the flag could not be cleared ($c); factory reset NOT performed"
+		return 0
+	fi
+	XGS_FACTORY_RESET=1
+	xgs_msg crit "RESET key held for 10 s: factory reset (overlay wiped, /data kept)"
+}
+
+xgs_overlay_prepare() {
+	local dev name used lo hi off psize w0 e2 blocks why
+	XGS_FACTORY_RESET=0
+	dev=${XGS_OVERLAY_DEV:-$(awk '$2=="/" && $3=="squashfs" && $1 ~ /^\/dev\// {print $1}' /proc/mounts)}
+	[ -b "$dev" ] || return 0
+	xgs_reset_flag
+	[ "$(dd if="$dev" bs=4 count=1 2>/dev/null)" = hsqs ] || return 0
+	lo=$(hexdump -s 40 -n 4 -e '1/4 "%u"' "$dev")
+	hi=$(hexdump -s 44 -n 4 -e '1/4 "%u"' "$dev")
+	[ -n "$lo" ] && [ -n "$hi" ] || return 0
+	used=$(( hi * 4294967296 + lo ))
+	off=$(( (used + 65535) / 65536 * 65536 ))
+	name=${dev#/dev/}
+	psize=$(( $(cat "/sys/class/block/$name/size" 2>/dev/null || echo 0) * 512 ))
+	# below 128 MiB fstools handles it (it uses ext4 up to 100 MiB anyway)
+	[ "$psize" -gt $(( off + 134217728 )) ] || return 0
+	if [ "$XGS_FACTORY_RESET" = 1 ]; then
+		printf '\336\255\300\336' | dd of="$dev" bs=1 seek="$off" conv=notrunc 2>/dev/null
+		sync
+	fi
+	w0=$(hexdump -s "$off" -n 4 -e '4/1 "%02x"' "$dev")
+	e2=$(hexdump -s $(( off + 1080 )) -n 2 -e '2/1 "%02x"' "$dev")
+	case "$w0" in
+	deadc0de) why="marked for erase";;
+	1f8b0800) why="config tarball"
+		dd if="$dev" bs=65536 skip=$(( off / 65536 )) 2>/dev/null | gzip -cd > /tmp/sysupgrade.tar 2>/dev/null;;
+	*) [ "$e2" = 53ef ] && return 0
+	   why="no ext4 (first boot or upgrade)";;
+	esac
+	blocks=$(( (psize - off) / 4096 ))
+	# as fstools: loop at off, mkfs.ext4 on the loop (mke2fs opens with O_EXCL and sda2 is held by
+	# squashfs, so -E offset fails with Resource busy)
+	loop=$(losetup -f --show -o "$off" --sizelimit $(( blocks * 4096 )) "$dev" 2>/dev/null)
+	if [ -b "$loop" ] && mkfs.ext4 -q -F -L rootfs_data -b 4096 -E nodiscard "$loop" >/dev/null 2>&1; then
+		xgs_msg notice "overlay: $why; created ext4 rootfs_data at offset $off of $dev ($(( blocks / 256 )) MiB)"
+	else
+		xgs_msg err "overlay: mkfs.ext4 at offset $off of $dev failed (loop=${loop:-none}); fstools will fall back"
+	fi
+	[ -b "$loop" ] && losetup -d "$loop" 2>/dev/null
+}
+
+boot_hook_add preinit_main xgs_overlay_prepare

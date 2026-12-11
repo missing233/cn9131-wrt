@@ -1,0 +1,82 @@
+#!/bin/sh
+# npu-uboot-recover - the NPU SPI flash (U-Boot 0..0x3effff, env 0x3f0000..0x3fffff) from x86 over the
+# board's MCP2210 USB-SPI bridge (04d8:00de) with the vendor xgs-usb-spi-flash, as the vendor's
+# xgs-npu-uboot-recover.sh. For an NPU that no longer starts after a U-Boot write.
+#   check              bridge present, NPU part number prefix
+#   read <file>        the whole 4 MiB SPI flash to <file>
+#   restore <dir>      <dir>/mtd0.bin and <dir>/mtd1.bin, as flash-npu-22.sh saved them before a write
+#   bundle             the U-Boot image and env of this part number from /opt/sophos/npu-fw/boot
+# The bridge holds the NPU in reset while it owns the bus, so all but check need the Marvell host
+# drivers unloaded (vendor rule). Writes are read back; reboot the box afterwards.
+SPI=/opt/sophos/bin/xgs-usb-spi-flash
+BOOT=/opt/sophos/npu-fw/boot
+ENV_ADDR=0x3f0000
+SPI_SIZE=4194304
+die() { echo "npu-uboot-recover: $*" >&2; exit 1; }
+
+bridge() {
+	modprobe -a usbhid hid_generic 2>/dev/null
+	partno=$("$SPI" -p 2>/dev/null)
+	[ -n "$partno" ] || die "no MCP2210 USB-SPI bridge or no NPU part number on it"
+}
+platform() { # <partno prefix>: vendor platform name of the U-Boot image and env
+	case $1 in
+	AMDA0201) echo xgsdt2-126136 ;;
+	AMDA0224) echo xgsdt2-138 ;;
+	esac
+}
+unloaded() {
+	lsmod | grep -q '^mv_armada_drv ' && die "mv_armada_drv is loaded: run from the GRUB rescue shell (npu-fw/README.txt)"
+	:
+}
+spi_write() { # <file> <address> [-k]: write (-k 32 KiB erase blocks, as the vendor writes the env), read back, compare
+	local f=$1 a=$2 n t
+	n=$(($(wc -c < "$f")))
+	echo "writing $f ($n bytes) at $a"
+	"$SPI" -w -i $3 -a "$a" -f "$f" || die "write of $f at $a failed"
+	t=$(mktemp) || die "no temporary file"
+	"$SPI" -r -a "$a" -c "$n" -f "$t" && cmp -s "$f" "$t" || { rm -f "$t"; die "$f at $a reads back different"; }
+	rm -f "$t"
+	echo "  read back equal"
+}
+size_ok() { # <file> <max bytes>
+	[ -s "$1" ] && [ "$(wc -c < "$1")" -le "$2" ] || die "$1 missing, empty or larger than $2 bytes"
+}
+
+case $1 in
+check)
+	bridge
+	echo "bridge ok, NPU part number $partno ($(platform "$partno" || true))"
+	lsmod | grep -q '^mv_armada_drv ' && echo "Marvell host drivers loaded: no SPI access" || echo "Marvell host drivers not loaded: SPI access allowed"
+	;;
+read)
+	[ -n "$2" ] || die "usage: read <file>"
+	bridge; unloaded
+	"$SPI" -r -i -a 0 -c "$SPI_SIZE" -f "$2" || die "read failed"
+	[ $(($(wc -c < "$2"))) = $SPI_SIZE ] || die "read returned $(wc -c < "$2") bytes, not $SPI_SIZE"
+	echo "$2: $SPI_SIZE bytes, sha256 $(sha256sum < "$2" | cut -c1-64)"
+	;;
+restore)
+	d=$2
+	[ -n "$d" ] || die "usage: restore <dir>"
+	size_ok "$d/mtd0.bin" $((ENV_ADDR)); size_ok "$d/mtd1.bin" $((SPI_SIZE - ENV_ADDR))
+	bridge; unloaded
+	case ${d##*/} in "$partno"-*) ;; *) die "$d is not a backup of an NPU $partno" ;; esac
+	spi_write "$d/mtd0.bin" 0
+	spi_write "$d/mtd1.bin" $ENV_ADDR -k
+	echo "NPU SPI flash restored from $d: reboot the box"
+	;;
+bundle)
+	bridge; unloaded
+	p=$(platform "$partno")
+	[ -n "$p" ] || die "no U-Boot in $BOOT for NPU part number $partno"
+	(cd "$BOOT" && sha256sum -c boot.sha256 >/dev/null 2>&1) || die "$BOOT fails boot.sha256"
+	size_ok "$BOOT/$p-boot.img" $((ENV_ADDR)); size_ok "$BOOT/$p-boot-env.bin" $((SPI_SIZE - ENV_ADDR))
+	spi_write "$BOOT/$p-boot.img" 0
+	spi_write "$BOOT/$p-boot-env.bin" $ENV_ADDR -k
+	echo "NPU U-Boot $p written: reboot the box; the default env boots p1, then npu-set-boot.sh <2|3>,"
+	echo "fw_setenv partno <full part number> and ethaddr (xgs-platform npu0.bp0.port0.mac) on the NPU"
+	;;
+*)
+	sed -n '2,11s/^# \{0,1\}//p' "$0"; exit 2 ;;
+esac

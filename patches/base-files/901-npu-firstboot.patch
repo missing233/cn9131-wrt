@@ -1,0 +1,10 @@
+--- a/lib/upgrade/do_stage2
++++ b/lib/upgrade/do_stage2
+@@ -10,6 +10,7 @@
+ else
+ 	default_do_upgrade "$IMAGE"
+ fi
++xgs_npu_written
+ 
+ if [ -n "$UPGRADE_BACKUP" ] && type 'platform_copy_config' >/dev/null 2>/dev/null; then
+ 	platform_copy_config

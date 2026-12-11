@@ -1,0 +1,8 @@
+#!/bin/sh
+# Hold the packages this project patches ("+xgs<N>" version suffix) and base-files, so opkg
+# upgrade cannot replace them with the feed build. Idempotent.
+[ -x /bin/opkg ] || exit 0
+{ opkg list-installed 2>/dev/null | awk '$3 ~ /\+xgs[0-9]+$/ {print $1}'; echo base-files; } | while read -r p; do
+	opkg flag hold "$p" >/dev/null 2>&1 && logger -t opkg-hold "hold $p"
+done
+exit 0

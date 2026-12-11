@@ -1,0 +1,10 @@
+--- a/lib/upgrade/platform.sh
++++ b/lib/upgrade/platform.sh
+@@ -23,6 +23,7 @@
+ 	get_image_dd "$1" of=/tmp/image.bs count=63 bs=512b
+ 
+ 	get_partitions /tmp/image.bs image
++	xgs_backup_fits "$1" /tmp/partmap.image || notify_firmware_no_backup
+ 
+ 	#compare tables
+ 	diff="$(grep -F -x -v -f /tmp/partmap.bootdisk /tmp/partmap.image)"

@@ -1,0 +1,262 @@
+#!/bin/sh
+# XGS13x vendor initialisation for OpenWrt 24.10 on the SFOS22 6.6.116 kernel
+
+
+# WebUI switches (npu); defaults when the file is missing, never abort boot
+if [ -r /usr/lib/npu/settings.sh ]; then
+ . /usr/lib/npu/settings.sh
+else
+ cfg_bool() { echo "$2"; }
+ cfg_delay() { echo 200; }
+fi
+command -v cfg_ms >/dev/null 2>&1 || cfg_ms() { echo "$2"; }
+
+# Kernel modules: what /etc/modules.d and /etc/modules-boot.d list, kmodloader has loaded before
+# this script (S10boot; i2c-piix4 and i2c-dev in preinit for the reset key). Loaded here only the
+# vendor fast path, npu.ko and the modules OpenWrt has built in but this kernel builds as modules.
+# Matches, targets, qdiscs and tunnels load on first use or with their kmod-* package.
+
+# System time: the kernel (RTC_HCTOSYS) and sysfixtime load the RTC as UTC. No hwclock here: by now
+# /etc/init.d/system has set TZ, and a plain "hwclock -s" would read the RTC as local time.
+
+# Status lamp: npu.ko leds (MCU 0x40 registers 0xf2 green / 0xf3 red) plus the LED triggers. Load
+# shows green blink; a red lamp left from before (fault latch) stays until acknowledged. The bus
+# number depends on load order, so the adapter is found by name; without it the lamp is not loaded.
+led_bus=
+for d in /sys/bus/i2c/devices/i2c-*; do
+    [ "$(cat "$d/name" 2>/dev/null)" = "SMBus PIIX4 adapter port 1 at 0b20" ] && led_bus=${d##*/i2c-}
+done
+# the leds subsystem starts with npu.ko on this adapter
+[ -n "$led_bus" ] || echo "leds: MCU adapter not found" >> /tmp/sysinit.log
+for m in ledtrig-timer ledtrig-default-on ledtrig-heartbeat ledtrig-netdev ledtrig-oneshot; do
+    [ -d /sys/module/$(echo $m | tr - _) ] || insmod /lib/modules/$(uname -r)/addon/$m.ko >> /tmp/sysinit.log 2>&1 || echo "$m: load failed" >> /tmp/sysinit.log
+done
+
+do_gro_off_XP()
+{
+  iflist=$1
+
+  for ifname in $iflist; do
+        ethtool -K $ifname gro off
+  done
+}
+
+do_interface_nameif()
+{
+	ifmaps=$1
+
+	for ifmap in $ifmaps; do
+		INTERFACE=`echo $ifmap | cut -d: -f2`
+		NAME=`echo $ifmap | cut -d: -f1`
+		busybox nameif $NAME name=$INTERFACE
+		ethtool -K $NAME gro off >> /tmp/sysinit.log 2>&1
+	done
+}
+
+# netifd bridges; built in on OpenWrt
+modprobe bridge >> /tmp/sysinit.log 2>&1
+# npu.ko (merged project modules) with every subsystem off; each starts below once what it needs
+# exists. modprobe loads the modules.dep dependencies first (bridge, led-class, ipv6, nf_conntrack).
+# Before the vendor modules: npu.ko corrects prophandler while that module loads.
+P=/sys/module/npu/parameters
+npu_args=
+for s in leds portleds l2port fwdct ruleev perpkt dscpkeep ttlkeep brnf brnh l3dev lifmode hwdom npuctl sfpm bondnh nhkeep l2fwd vlif devstats; do
+    npu_args="$npu_args $s=0"
+done
+[ -n "$led_bus" ] && npu_args="$npu_args leds_i2c_bus=$led_bus leds=1"
+# shellcheck disable=SC2086
+modprobe npu $npu_args >> /tmp/sysinit.log 2>&1 || echo "npu: load failed, offload subsystems unavailable" >> /tmp/sysinit.log
+# npu_start <subsystem> [name=value...]: without values the configured ones (npu_params)
+npu_start() {
+    s=$1; shift
+    # shellcheck disable=SC2046
+    [ $# -gt 0 ] || set -- $(npu_params "$s")
+    [ -d "$P" ] || { echo "$s: npu.ko not loaded"; return 1; }
+    # printf, not echo: a string parameter keeps a trailing newline
+    for kv in "$@"; do printf '%s' "${kv#*=}" > "$P/${s}_${kv%%=*}" || { echo "$s: cannot set ${kv%%=*}"; return 1; }; done
+    echo 1 > "$P/$s" 2>/dev/null && return 0
+    echo "$s: start failed ($(grep "^$s " /proc/npu/status))"
+    return 1
+}
+
+# vendor UST and SP/FP API (the NPU needs sp2fp early)
+modprobe ust >> /tmp/sysinit.log 2>&1
+modprobe sp2fp >> /tmp/sysinit.log 2>&1
+# policy revision barrier (sfos_hooks newevent, advanced in kernel by npu.ko)
+modprobe sfos_hooks >> /tmp/sysinit.log 2>&1
+# sp2fp offloads only connections with the UST flag FORWARD_CT; SFOS sets it from user space, here
+# the fwdct FORWARD hook does
+npu_start fwdct >> /tmp/sysinit.log 2>&1
+# rule changes (fw4, mwan3, proxy plugins): ruleev bumps newevent after nftables commits and set
+# changes, so offloaded connections are re-judged (after sfos_hooks)
+npu_start ruleev >> /tmp/sysinit.log 2>&1
+# per-packet rules keep their connections on the host; needs the revision barrier above
+npu_start perpkt >> /tmp/sysinit.log 2>&1
+# bridge netfilter on container bridges only (follows br_netfilter whenever it loads)
+npu_start brnf >> /tmp/sysinit.log 2>&1
+# Preserve mangle DSCP rewrites before USFP programs microflows (off by default).
+[ "$(cfg_bool dscpkeep.enabled 1)" = 1 ] && npu_start dscpkeep >> /tmp/sysinit.log 2>&1
+# TTL / hop limit rewrites of forwarded flows, carried into the NPU microflows
+npu_start ttlkeep >> /tmp/sysinit.log 2>&1
+# built in on OpenWrt: VLAN devices and packet sockets
+modprobe 8021q >> /tmp/sysinit.log 2>&1
+modprobe af_packet >> /tmp/sysinit.log 2>&1
+
+modprobe prophandler >> /tmp/sysinit.log 2>&1
+
+if [ -f /sys/class/net/eth0/address ]; then
+	busybox nameif PortMGMT name=eth0
+fi
+
+
+# Initialize NPU
+
+echo "Loading network interface drivers..."
+ctime=$(date +%s)
+/opt/sophos/bin/xgs-host-startup.sh  >>/tmp/xgs-host.log 2>&1
+
+
+
+#Wait until we get interface in host or wait max 300 seconds
+/opt/sophos/bin/xgs-pport-wait.sh >> /tmp/xgs-pport-wait.log 2>&1
+
+# no npumgmt setup on SFOS22; pport-wait decides
+if [ $? -ne 0 ]; then
+    echo "ERROR: NPU failed to create ports."
+    echo "3" > /tmp/npu_failure_reason
+fi
+
+etime=$(date +%s)
+echo "duration $((etime - ctime))"
+
+/opt/sophos/bin/xgs_port_mapping.sh >>/tmp/xgs-host.log 2>&1
+
+#assign default pf queue affinity
+/opt/sophos/bin/xgs_pf_queue_affinity.sh init >>/tmp/xgs-host.log 2>&1
+
+modprobe usfp_firewall pf_queue_num_hint=$(/opt/sophos/bin/xgs_pf_queue_affinity.sh show | wc -l) >>/tmp/xgs-host.log 2>&1
+/opt/sophos/bin/xgs-ports -f 2>/dev/null | awk '{system("echo " $0 " > /sys/kernel/usfp_firewall/control/set_netdev_lif_port")}' >>/tmp/xgs-host.log 2>&1
+if [ -e "/sys/kernel/usfp_firewall/control/setup_netdev_vlans" ]; then
+    echo 1 > /sys/kernel/usfp_firewall/control/setup_netdev_vlans >>/tmp/xgs-host.log 2>&1
+fi
+
+# Board identification once the NPU is up, PortN renamed and usfp_firewall loaded (NPU board number,
+# else the usfp_firewall "Detected platform" log, else DMI); cached in /var/run/board for
+# npud/switchd/rssctl/platform. An unknown board loads none of the NPU offload modules below and
+# no service touches the ASIC/NPU.
+XGS_BOARD_LINE=$(/usr/sbin/boardctl detect 2>&1)
+echo "boardctl: $XGS_BOARD_LINE" > /dev/console
+echo "boardctl: $XGS_BOARD_LINE" >> /tmp/xgs-host.log
+# l2port must run before network builds any bridge: its boot default keeps tagged frames of
+# hardware-only VLANs out of the Linux bridges until switchd has written the first chip plan.
+# BPDU filter ports (the board's ASIC ports) are set here too, before a bridge with STP sends BPDUs.
+asic_ports=$(eval "$(/usr/sbin/boardctl env)"; echo "$XGS_BOARD_ASIC_PORTS")
+bpdu_ports=
+for p in $(uci -q show switchd 2>/dev/null | sed -nE "s/^switchd\.([^.]+)\.bpdu_filter='1'$/\1/p" | LC_ALL=C sort); do
+    case " $asic_ports " in *" $p "*) bpdu_ports="$bpdu_ports$p," ;; esac
+done
+npu_start l2port ${bpdu_ports:+bpdu_filter=${bpdu_ports%,}} >> /tmp/sysinit.log 2>&1
+# Correct /tmp/sysinfo (written from DMI in preinit) with the NPU result and add the model to an
+# existing /etc/board.json (board.d runs only when it is missing). Failure does not affect boot.
+/usr/sbin/boardctl sysinfo >> /tmp/xgs-host.log 2>&1 && [ -x /etc/board.d/00_model ] && sh /etc/board.d/00_model >> /tmp/xgs-host.log 2>&1
+if ! /usr/sbin/boardctl check npu >/dev/null 2>&1; then XGS_BOARD_NPU=0
+    echo "WARNING: board unknown ($(/usr/sbin/boardctl 2>&1)); NPU offload modules not loaded, software path only" > /dev/console
+elif [ ! -d /sys/module/npu ]; then XGS_BOARD_NPU=0
+    echo "WARNING: npu.ko not loaded (see /tmp/sysinit.log); NPU offload subsystems not started, software path only" > /dev/console
+else XGS_BOARD_NPU=1
+fi
+
+
+# front port lamps as LED class devices with netdev hardware control (portleds); needs PortN and
+# ledtrig-netdev (above), read by switchd
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start portleds ports="$(eval "$(/usr/sbin/boardctl env)"; echo "$XGS_BOARD_PORT_LEDS")" >> /tmp/sysinit.log 2>&1
+# routed/NAT offload across bridges (brnh); needs PortN (load self-check)
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start brnh >> /tmp/sysinit.log 2>&1
+# same-bridge unicast IP between front ports forwarded by the NPU (l2fwd); needs sp2fp/sfos_hooks (above) and PortN
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start l2fwd >> /tmp/sysinit.log 2>&1
+# NPU LIFs for the (port, VLAN) pairs bridged frames arrive on (vlif); needs usfp_firewall and PortN
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start vlif >> /tmp/sysinit.log 2>&1
+# L3 WAN devices (pppoe/map/ds/ip6tnl): RX redirect and NPU next hops for acceleration (l3dev).
+# Nothing changes without a binding; npud writes /sys/kernel/npu/l3dev/bind. Needs PortN.
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start l3dev >> /tmp/sysinit.log 2>&1
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start bondnh >> /tmp/sysinit.log 2>&1
+# Neighbours of NPU next hops that carry offloaded traffic are kept confirmed (forwarded traffic never confirms them).
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start nhkeep >> /tmp/sysinit.log 2>&1
+# NPU-forwarded traffic on the counters of bridges, PPP and tunnel devices (devstats); needs sp2fp
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start devstats >> /tmp/sysinit.log 2>&1
+# follow bridge join/leave with the NPU LIF forwarding mode (lifmode); needs the LIFs and PortN
+[ "$XGS_BOARD_NPU" = 1 ] && npu_start lifmode >> /tmp/sysinit.log 2>&1
+
+# factory default: only br-lan ports are open, other front ports are unassigned and closed. PortN
+# exists and netifd is not up yet: close ports no config mentions (auto mode only); switchd
+# converges later.
+[ "$XGS_BOARD_NPU" = 1 ] && /usr/sbin/portclose boot >> /tmp/xgs-host.log 2>&1
+# npuctl: x86<->NPU control channel (AGNIC custom messages, /proc/npu/ctl). Binds the mv_giu_drv
+# functions at this start (loaded by xgs-host-startup.sh above); a failure is logged, no fallback.
+[ "$XGS_BOARD_NPU" = 1 ] && { npu_start npuctl >> /tmp/sysinit.log 2>&1 || echo "npuctl: load failed (NPU control channel unavailable)" >> /tmp/sysinit.log; }
+# NPU side devices into their private network namespace (npu-netns.sh): the GIU mux, mvmgmt0 and
+# every non-front pport; each move logged, a failure reported. Front ports stay.
+if [ "$XGS_BOARD_NPU" = 1 ] && [ -r /usr/lib/npu/netns.sh ]; then
+    . /usr/lib/npu/netns.sh
+    npu_netns_setup || echo "netns: NPU devices not fully hidden (see /tmp/sysinit.log)" > /dev/console
+elif [ -d "/sys/class/net/pport_l254" ]; then
+    echo "1" > /proc/sys/net/ipv6/conf/pport_l254/disable_ipv6
+    /opt/sophos/bin/ip a a dev pport_l254 169.254.128.2/30
+    /opt/sophos/bin/ip link set dev pport_l254 mtu 9000 arp off
+fi
+# NPU firmware: flashed at boot only on the first boot of a disk install (/boot/npu-firstboot,
+# removed once the NPU answers); otherwise by sysupgrade or npu-flash.
+if [ -e /boot/npu-firstboot ]; then
+    if [ "$XGS_BOARD_NPU" = 1 ]; then
+        . /opt/sophos/npu-fw/flash-npu-22.sh
+        npu_firstboot /opt/sophos/npu-fw
+        [ $? = 10 ] && { echo "NPU firmware flashed on first boot: rebooting" > /dev/console; sync; reboot; exit 0; }
+    else
+        rm -f /boot/npu-firstboot; sync
+    fi
+fi
+
+# sfpm: ethtool -m for PortF1/F2 from the NPU SFP service cache (/proc/npu/sfp, fed by npud);
+# without it the vendor path is used
+[ "$XGS_BOARD_NPU" = 1 ] && { npu_start sfpm >> /tmp/sysinit.log 2>&1 || echo "sfpm: load failed (ethtool -m uses the vendor path)" >> /tmp/sysinit.log; }
+
+# Drivers to be loaded for XGS health monitoring
+modprobe nct6775 >> /tmp/sysinit.log 2>&1
+
+# ESP crypto offload types (esp_xmit lives here; XFRMA_OFFLOAD_DEV states need them).
+modprobe esp4_offload >> /tmp/sysinit.log 2>&1
+modprobe esp6_offload >> /tmp/sysinit.log 2>&1
+
+# bonding driver/module; max_bonds=0: no bond0 (an on-demand load would create one)
+modprobe bonding max_bonds=0 >> /tmp/sysinit.log 2>&1
+
+# SP/FP modules: provided by sp2fp on 6.6 (loaded above)
+
+# NPU fast path offload gate: UCI accel.offload is the only configured source; npu.ko sets the
+# vendor state in kernel (ruleev_offload = sp2fp offload_mode and the USFP RPC; ruleev_newevent =
+# the policy revision, whose initial 0 makes offload_flow skip every direction). npud re-applies
+# the UCI value on every configuration change; no sysctl is written.
+if [ -w /sys/module/npu/parameters/ruleev_offload ]; then
+    echo "$(cfg_bool accel.offload 1)" > /sys/module/npu/parameters/ruleev_offload 2>> /tmp/sysinit.log
+    echo 1 > /sys/module/npu/parameters/ruleev_newevent 2>> /tmp/sysinit.log
+fi
+
+# USB host and keyboard drivers (built in on OpenWrt x86); the *-hcd and hid cores come as dependencies
+modprobe ehci-pci >> /tmp/sysinit.log 2>&1
+modprobe uhci-hcd >> /tmp/sysinit.log 2>&1
+modprobe ohci-pci >> /tmp/sysinit.log 2>&1
+modprobe hid-generic >> /tmp/sysinit.log 2>&1
+modprobe usbhid >> /tmp/sysinit.log 2>&1
+# kernel module end
+
+# Status lamp: npu.ko leds (red steady = fault latch) and diag.sh (done) replace the SFOS "green
+# unless red"; without the module the vendor script runs.
+if [ "$(cat /sys/module/npu/parameters/leds 2>/dev/null)" != 1 ]; then
+    old_state=`/opt/sophos/bin/statusled_I2C "read"|cut -f2 -d:`
+    if [ "$old_state" != "RC" ]; then
+        /opt/sophos/bin/statusled_I2C GC
+    fi
+fi
+
+# Enable PoE
+/opt/sophos/bin/xgs-poe -i

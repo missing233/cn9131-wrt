@@ -1,0 +1,21 @@
+#!/bin/sh
+# Factory network from the detected board table (defaults.lan, optional defaults.wan): OpenWrt
+# default LAN 192.168.1.1/24 on that port; other front ports unassigned and closed.
+# Replaces the x86 02_network (eth0/eth1). config_generate uses it at first boot or after a reset,
+# preinit failsafe for its lan device. An unknown board gets no network section: no lan port is
+# guessed, and the device is reachable on the serial console only.
+
+. /lib/functions/uci-defaults.sh
+
+defaults=$(/usr/sbin/boardctl defaults) || exit 0
+lan=$(echo "$defaults" | sed -n 's/^lan=//p')
+wan=$(echo "$defaults" | sed -n 's/^wan=//p')
+
+board_config_update
+
+ucidef_set_interface_lan "$lan"
+[ -n "$wan" ] && ucidef_set_interface_wan "$wan"
+
+board_config_flush
+
+exit 0
