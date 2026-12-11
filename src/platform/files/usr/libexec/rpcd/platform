@@ -1,0 +1,61 @@
+#!/usr/bin/lua
+-- Fixed methods only: no file.exec, no command arguments.
+local j=require'luci.jsonc'
+local W=require'platform.webui'
+local function q(s) return "'"..s:gsub("'","'\\''").."'" end
+local function run(cmd,input)
+ if input then
+  -- one argv string is limited to 128 KiB (MAX_ARG_STRLEN)
+  local raw=assert(j.stringify(input));assert(#raw<=120000,'candidate-size-limit')
+  cmd="printf '%s' "..q(raw)..' | '..cmd
+ end
+ local p=assert(io.popen('/usr/libexec/runlimit 120000 8388608 -- /bin/sh -c '..q(cmd..' 2>&1')..'; rc=$?; printf "\nXGS_WEBUI_RC=%s\n" "$rc"'))
+ local raw=p:read(8388700);p:close()
+ local body,rc=raw:match('^(.*)\nXGS_WEBUI_RC=(%d+)\n$')
+ assert(body and rc=='0','collector-failed:'..tostring(rc)..':'..tostring(body):sub(-2048))
+ local data=j.parse(body);assert(type(data)=='table','collector-json-invalid');return data
+end
+-- whole output of a fixed command (no arguments from the request), bounded like run()
+local function text(cmd)
+ local p=io.popen('/usr/libexec/runlimit 120000 8388608 -- '..cmd..' 2>/dev/null');if not p then return nil end
+ local v=p:read('*a');p:close();return v
+end
+-- text() parsed as JSON; nil when the command fails or prints no JSON object
+local function json(cmd) local v=text(cmd);return v and j.parse(v) or nil end
+local function read(path)
+ local f=io.open(path);if not f then return nil end;local v=f:read(128);f:close()
+ return v and v:match('^%s*(.-)%s*$')
+end
+-- ubus call to switchd/npud; nil when the daemon is not running (webui.lua reports it).
+local function daemon(obj)
+ return function(method,args)
+  local ok,ub=pcall(require,'ubus')
+  local c=ok and ub.connect() or nil
+  if not c then return nil end
+  local r=c:call(obj,method,args or {})
+  c:close()
+  return r
+ end
+end
+local result
+if arg[1]=='list' then
+ -- rpcd wants every signature as a JSON object; luci.jsonc encodes {} as [], so build it by hand.
+ local parts={}
+ for name,sig in pairs(W.methods) do
+  local f={}
+  for k,v in pairs(sig) do f[#f+1]=j.stringify(k)..':'..((type(v)=='table' and next(v)==nil) and '{}' or j.stringify(v)) end
+  table.sort(f)
+  parts[#parts+1]=j.stringify(name)..':{'..table.concat(f,',')..'}'
+ end
+ table.sort(parts)
+ result='{'..table.concat(parts,',')..'}'
+elseif arg[1]=='call' then
+ local raw=io.read(131073) or ''
+ local ok,out=pcall(function()
+  assert(#raw<=131072,'request-size-limit')
+  local args=assert(j.parse(raw),'request-json-invalid')
+  return W.dispatch(arg[2],args,{run=run,read=read,text=text,json=json,switchd=daemon('switchd'),npud=daemon('npud'),board=require'platform.board'.active})
+ end)
+ result=ok and {ok=true,data=out} or {ok=false,error=tostring(out)}
+else result={ok=false,error='usage: list|call METHOD'} end
+io.write((type(result)=='string' and result or assert(j.stringify(result)))..'\n')

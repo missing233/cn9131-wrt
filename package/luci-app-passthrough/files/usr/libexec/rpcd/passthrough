@@ -1,0 +1,6 @@
+#!/bin/sh
+# ubus object "passthrough" (rpcd): state of the 'ipv4' sections, read by the LuCI page and npud
+case "$1" in
+list) echo '{ "status": {} }' ;;
+call) [ "$2" = status ] && exec /usr/bin/passthrough json ;;
+esac

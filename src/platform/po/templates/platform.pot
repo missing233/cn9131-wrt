@@ -1,0 +1,2869 @@
+# XGS WebUI translations (LANG).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: LANG\n"
+"Plural-Forms: nplurals=INTEGER; plural=EXPRESSION;\n"
+
+#: www/luci-static/resources/platform/common.js:19 www/luci-static/resources/platform/common.js:23 www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/status/include/12_sensors.js:61
+msgid "Switch ASIC"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:19
+msgid "Switch ASIC (CPU attached)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:20
+msgid "NPU (bond)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:21
+msgid "NPU (CPU attached)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:21
+msgid "Switch ASIC + NPU"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:22 www/luci-static/resources/platform/common.js:168 www/luci-static/resources/platform/common.js:263 www/luci-static/resources/view/network/switchctl.js:733 www/luci-static/resources/view/system/poe.js:62
+msgid "Unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:22
+msgid "Pending"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:23 www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Flood"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:23
+msgid "Routed (no switching)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "NPU offload: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "NPU offload: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "Device offload: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:31
+msgid "Address: not configured"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: down"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: status unreadable"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device offload: not supported (device type)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device offload: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device: down"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device: no status"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device topology: unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device offload: support unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:35
+msgid "Bridge offload: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:35
+msgid "Offload: not supported (QinQ)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:36
+msgid "WAN offload: not active"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:36 www/luci-static/resources/platform/common.js:38
+msgid "WAN offload: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:37 www/luci-static/resources/platform/common.js:38
+msgid "WAN offload: status inconsistent"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:37
+msgid "WAN offload: not supported (address family)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:38 www/luci-static/resources/platform/common.js:42
+msgid "WAN offload: status unreadable"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:39
+msgid "Acceleration service: not running"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:39
+msgid "WAN offload: resources exhausted"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:40
+msgid "WAN offload: not supported (underlying device)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:40
+msgid "Offload: suspended (policy commit failed)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:41
+msgid "WAN offload: not supported (device is a bridge or bond member)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:41
+msgid "WAN offload: not supported (no front port in the bridge)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:42
+msgid "WAN offload: not supported (bridge without PVID)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:43
+msgid "WAN offload: waiting for the peer on a bridge port"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:44
+msgid "WAN offload: not active (bridge port VLAN not registered in the NPU)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Configuration: error"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Status: outdated"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Status: not available"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Service: not running"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:46
+msgid "Bond offload: status unavailable"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:46
+msgid "Bond offload: not active (non-NPU member ports)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:47
+msgid "Bond offload: not active (member offload disabled)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:47
+msgid "Bond offload: not active (queue override)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:48
+msgid "Bond offload: not supported (bond mode)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:48
+msgid "Bond: no active member"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:49
+msgid "Switching: router (NPU port)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "Switching: CPU (stacked VLAN device in the bridge)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "Switching: CPU (bond mode or members the NPU cannot follow)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "NPU: restarted"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:52
+msgid "Switch control: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:52 www/luci-static/resources/platform/common.js:53
+msgid "Switch ASIC: no port in use"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:53
+msgid "Switch service: not running"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:53
+msgid "Switch status: not confirmed"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:54
+msgid "Port mode: update failed"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:54
+msgid "VLAN: CPU only"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:55
+msgid "Forwarding: CPU"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:56
+msgid "Hardware bridging: kernel module missing"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:56
+msgid "Hardware bridging: updating"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:57
+msgid "Hardware bridging: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:57 www/luci-static/resources/platform/common.js:58
+msgid "Hardware bridging: verification failed (CPU forwarding)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:58
+msgid "Hardware bridging: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:59
+msgid "Switch ASIC: configuration restored (external change)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:59
+msgid "Control frames: not delivered to router"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:60
+msgid "Multicast snooping: not active (IGMPv3/MLDv2 required)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:60
+msgid "Control frames to router: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation: updating"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation monitor: not running"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:62
+msgid "Hardware aggregation: inactive (CPU forwarding)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:63
+msgid "Multicast snooping: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:63
+msgid "Multicast snooping: inactive (no querier), multicast sent to all ports"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:64
+msgid "Multicast snooping: inactive (no port to snoop), multicast sent to all ports"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:64
+msgid "Multicast snooping: stopped (flooding)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:65
+msgid "Multicast snooping: limited (port carries router VLANs)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:65
+msgid "Multicast snooping: limited (port shared with unsnooped VLAN)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "QoS: status unknown"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "QoS: status unreadable"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "Port: disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "Configuration: not applied"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:67
+msgid "Router bridge: not present"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:67
+msgid "Forwarding: CPU (VLAN configuration)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:68
+msgid "Port: in use by router"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:69
+msgid "VLAN ID: in use by router, switch VLAN not applied"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:70
+msgid "Port: reserved by a locked switch VLAN (router side not applied in the switch chip)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:71
+msgid "VLAN ID: reserved by a locked switch VLAN (router VLAN not applied in the switch chip)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:72
+msgid "Ports: shared with a CPU-only router VLAN (port removed from the switch VLAN)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:73
+msgid "Switch VLAN: one port left. The port stays up but forwards nothing until another port joins."
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:74
+msgid "Port: unmanaged (in router bridge)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:74
+msgid "Port: in multiple router bridges"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:75
+msgid "Port: untagged in multiple router VLANs"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:76
+msgid "Forwarding: CPU (fewer than two STP forwarding ports)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:77
+msgid "Forwarding: CPU (STP)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:77
+msgid "STP: not supported in switch-only VLANs"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:78
+msgid "Forwarding: CPU (STP state not synchronized)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:78
+msgid "Forwarding: CPU (RSTP)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "STP: port blocking"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "Forwarding: CPU (SQM shaping)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "Shaping: NPU (SQM)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:80
+msgid "Hardware shaping: not applied (NPU shaping on the port)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:80
+msgid "Forwarding: CPU (Linux bond member)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:81
+msgid "Switch VLAN member: not in router bridge"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:81
+msgid "VLAN ID: conflicts with PVID"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:82
+msgid "Router bridge: ambiguous"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:82
+msgid "VLAN: fewer than two ports"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:83
+msgid "Status: pending apply"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:83
+msgid "Status: removed"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:89
+#, javascript-format
+msgid "%s %s/%s, handle %s (%s)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:93
+msgid "Switch ASIC forwarding: off (firewall rules match the bridged traffic of member ports)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:94
+msgid "Switch ASIC forwarding: off (bridge firewall check in progress)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:95
+msgid "Switch ASIC forwarding: off (bridge firewall check unavailable)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:96
+#, javascript-format
+msgid "Switch ASIC forwarding: off (firewall rule %s may act on bridged traffic)"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:102
+msgid "Unrecognized reason"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Root"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Designated"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Alternate"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Backup"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Blocking"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Listening"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:107
+msgctxt "STP port state"
+msgid "Learning"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Forwarding"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:107 www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/system/fancontrol.js:82
+msgid "Disabled"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:108
+msgid "Dynamic"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:108 www/luci-static/resources/view/network/switchctl.js:642
+msgid "Static"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:108
+msgctxt "MAC entry type"
+msgid "Local"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:108 www/luci-static/resources/view/network/switchctl.js:702
+msgid "Multicast"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "Kernel"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/network/switchctl.js:571
+msgid "Router"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/network/switchctl.js:182 src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:3
+msgid "Switch"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:110
+msgid "Steered"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:110
+msgid "Partly steered"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:110 www/luci-static/resources/view/network/turboacc.js:144
+msgid "RSS"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:63 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:75 package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:24
+msgid "PPPoE passthrough"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:154 package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:15
+msgid "IPv4 passthrough"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/network/switchctl.js:567
+msgid "Normal"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/network/switchctl.js:733
+msgid "Not connected"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:168
+msgid "Fault"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:168
+msgid "Starting"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:168 www/luci-static/resources/view/network/switchctl.js:368 www/luci-static/resources/view/network/switchctl.js:567 www/luci-static/resources/view/status/syslog_persistent.js:58 www/luci-static/resources/view/system/fancontrol.js:87
+msgid "Warning"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:192
+msgid "No entries"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:204
+msgid "Collecting data..."
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:206
+msgid "Status retrieval failed"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:223 www/luci-static/resources/preload/switch-conflicts.js:80
+msgid "Cancel"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:249
+#, javascript-format
+msgid "Changed ports: %s"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:250
+msgid "Now"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:250
+msgid "After"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:250 www/luci-static/resources/platform/common.js:256 www/luci-static/resources/view/network/switchctl.js:773 www/luci-static/resources/view/network/switchctl.js:774 www/luci-static/resources/view/network/switchctl.js:775
+msgid "Reason"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:252
+msgid "Forwarding paths: unchanged"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:256 www/luci-static/resources/platform/common.js:258 www/luci-static/resources/view/network/switchctl.js:204 www/luci-static/resources/view/network/switchctl.js:557 www/luci-static/resources/view/network/switchctl.js:582 www/luci-static/resources/view/network/switchctl.js:587 www/luci-static/resources/view/network/switchctl.js:752 www/luci-static/resources/view/network/switchctl.js:773 www/luci-static/resources/view/network/turboacc.js:213 www/luci-static/resources/view/system/poe.js:41
+msgid "Port"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:258 www/luci-static/resources/view/network/switchctl.js:557
+msgid "Conflict"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:259
+msgid "Configuration invalid"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:259
+msgid "Close"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:260
+msgid "Change preview"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:260
+msgid "Apply"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:263
+msgid "Management connection affected"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:263
+#, javascript-format
+msgid "Management port/VLAN: %s"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:264
+msgid "Changes are rolled back automatically if the connection is lost."
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:264
+msgid "Confirm"
+msgstr ""
+
+#: www/luci-static/resources/platform/common.js:280
+#, javascript-format
+msgid "Board model: not identified (%s)"
+msgstr ""
+
+#: www/luci-static/resources/platform/vlan.js:29
+#, javascript-format
+msgid "Bridge %s not found"
+msgstr ""
+
+#: www/luci-static/resources/platform/vlan.js:65
+#, javascript-format
+msgid "Bridge %s already exists"
+msgstr ""
+
+#: www/luci-static/resources/platform/vlan.js:78 www/luci-static/resources/view/network/switchctl.js:499
+#, javascript-format
+msgid "Device %s in use by interface %s"
+msgstr ""
+
+#: www/luci-static/resources/preload/switch-conflicts.js:75
+msgid "Switch VLAN conflicts"
+msgstr ""
+
+#: www/luci-static/resources/preload/switch-conflicts.js:76
+msgid "The pending network changes conflict with switch VLANs:"
+msgstr ""
+
+#: www/luci-static/resources/preload/switch-conflicts.js:78 www/luci-static/resources/preload/switch-conflicts.js:134
+msgid "See Network → Switch → VLAN for details."
+msgstr ""
+
+#: www/luci-static/resources/preload/switch-conflicts.js:81
+msgid "Apply anyway"
+msgstr ""
+
+#: www/luci-static/resources/preload/switch-conflicts.js:134
+msgid "This change conflicts with switch VLANs:"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:22 www/luci-static/resources/view/system/fancontrol.js:138
+msgid "Default"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:32 www/luci-static/resources/view/network/switchctl.js:323 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:374
+msgid "On"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:32 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:374 www/luci-static/resources/view/network/switchctl.js:410 www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/turboacc.js:104 www/luci-static/resources/view/network/turboacc.js:119
+msgid "Off"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:32
+#, javascript-format
+msgid "Default (%s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:82
+msgid "Front panel"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:227 www/luci-static/resources/view/network/switchctl.js:286 www/luci-static/resources/view/network/switchctl.js:733
+msgid "Connected"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:232
+msgid "EEPROM checksum error"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:233
+msgid "Unrecognized EEPROM"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:233
+msgid "100M modules are not supported"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:234
+msgid "Unsupported module"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:238
+msgid "No module"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:239
+msgid "Unknown module"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:252
+#, javascript-format
+msgid "Experimental: %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:285 www/luci-static/resources/view/network/switchctl.js:677
+msgid "None"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:286
+msgid "Cable"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:286
+msgid "Not detected"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:287
+msgid "Parameters"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:288
+msgid "Flow control"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:288
+msgid "Control lines"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:328 www/luci-static/resources/view/network/switchctl.js:752
+msgid "Description"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:331 www/luci-static/resources/view/network/switchctl.js:752
+msgid "Link"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:752
+msgid "L2 forwarding"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:752
+msgid "L3 forwarding"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:299
+msgid "Errors"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:299
+msgid "Drops"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:300
+msgid "STP"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:300
+msgid "Module"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:313
+msgid "Overview"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:313 www/luci-static/resources/view/network/switchctl.js:325 www/luci-static/resources/view/network/switchctl.js:411 www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:625 www/luci-static/resources/view/network/switchctl.js:753 www/luci-static/resources/view/system/poe.js:27
+msgid "Ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:313 www/luci-static/resources/view/network/turboacc.js:263
+msgid "Interfaces"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:317
+msgid "Switch control"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:318 www/luci-static/resources/view/network/switchctl.js:327 www/luci-static/resources/view/network/switchctl.js:420 www/luci-static/resources/view/network/switchctl.js:658 www/luci-static/resources/view/system/fancontrol.js:134
+msgid "General settings"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:319 www/luci-static/resources/view/network/switchctl.js:330 www/luci-static/resources/view/network/switchctl.js:638 www/luci-static/resources/view/network/switchctl.js:642
+msgid "Enable"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:320
+msgid "Configuration mode"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:320 www/luci-static/resources/view/network/switchctl.js:349 www/luci-static/resources/view/network/switchctl.js:353 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:364 www/luci-static/resources/view/network/switchctl.js:374
+msgid "Automatic"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:320 www/luci-static/resources/view/network/switchctl.js:364
+msgid "Manual"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:321
+msgid "Automatic mode follows the bridges and VLANs in Network → Interfaces."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:322 www/luci-static/resources/view/network/switchctl.js:323 www/luci-static/resources/view/network/switchctl.js:519
+msgid "Hardware forwarding"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:324
+msgid "Unmanaged ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:326 www/luci-static/resources/view/network/switchctl.js:601 www/luci-static/resources/view/network/switchctl.js:676 www/luci-static/resources/view/network/switchctl.js:687 www/luci-static/resources/view/system/poe.js:30
+#, javascript-format
+msgid "Port %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:329
+msgid "Up to 64 bytes, no control characters"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:349
+msgid "Interface mode"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:353
+msgid "Speed"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:355
+msgid "Auto-negotiation"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:357
+msgid "2.5 Gbit/s unavailable"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:357
+msgid "Module not supported by this port"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:358
+msgid "Link speed differs from the setting"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+#, javascript-format
+msgid "%s, auto-negotiation on"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+#, javascript-format
+msgid "%s, auto-negotiation off"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+msgid "No link"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:364
+msgid "Network device settings"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:368
+msgid "Current link"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:368
+msgctxt "Speed source"
+msgid "Source"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:374
+msgid "Laser when port disabled"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:378
+msgid "All ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:378
+#, javascript-format
+msgid "LEDs flash for %d s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:382 www/luci-static/resources/view/network/switchctl.js:398
+msgid "LED"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:383
+msgid "Locate"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:397
+#, javascript-format
+msgid "Expecting: %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:399 www/luci-static/resources/view/network/switchctl.js:400
+msgid "Status LED"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:403
+msgid "Locate all ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:404 www/luci-static/resources/view/network/switchctl.js:767
+msgid "Clear fault"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:406 www/luci-static/resources/view/network/switchctl.js:407
+msgid "Night mode"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:408
+msgid "Start time"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:409
+msgid "End time"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:410
+msgid "Status LED at night"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:410
+msgid "Faults only"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:417
+msgid "Switch VLANs"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:419
+msgid "New VLAN"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:443 www/luci-static/resources/view/network/switchctl.js:581
+msgid "VLAN ID"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:445
+msgid "VLAN ID already in use"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:473
+#, javascript-format
+msgid "Port %s: both untagged and tagged"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:476
+#, javascript-format
+msgid "Port %s: PVID already set by another VLAN"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:485
+#, javascript-format
+msgctxt "passthrough"
+msgid "Port %s: in use by %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:486
+#, javascript-format
+msgid "Port %s: in use by %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:494
+msgid "Untagged ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:495
+msgid "Tagged ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:496
+msgid "Local"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:507 www/luci-static/resources/view/network/switchctl.js:563
+msgid "Locked"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:508
+msgid "Available for switch-only VLANs (Local off). Router configuration cannot use the ports or VLAN ID of a locked VLAN. On a conflict, the router side is not applied to the switch chip."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:516 www/luci-static/resources/view/network/switchctl.js:624
+msgid "Bridge"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:520 www/luci-static/resources/view/network/turboacc.js:173 www/luci-static/resources/view/network/turboacc.js:263 www/luci-static/resources/view/system/fancontrol.js:297 www/luci-static/resources/view/system/poe.js:48 www/luci-static/resources/view/system/poe.js:104
+msgid "Status"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/turboacc.js:188
+msgid "Device"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:753 www/luci-static/resources/view/network/turboacc.js:106 www/luci-static/resources/view/network/turboacc.js:188
+msgid "Interface"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:568
+msgid "Forwarding path"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:548
+msgid "No router device on front ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:551
+msgid "Router configuration kept, switch VLAN not applied"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:552
+msgid "Locked switch VLAN kept, router side not applied in the switch chip"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:553
+msgid "Locked switch VLAN kept, router VLAN not applied in the switch chip"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:554
+msgid "Router configuration kept, port removed from the switch VLAN"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:555
+msgid "Router configuration kept, switch VLAN left with one port"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgid "Conflicts"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgctxt "Conflict source"
+msgid "Source"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgid "Result"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:558
+msgid "Not enforced (manual mode)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:559
+msgid "Router configuration kept"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:559
+msgid "No router bridge"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:565
+#, javascript-format
+msgid "Bridge %s is not part of any network"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:566
+msgid "Not applied"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:571
+msgid "VLAN"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:571
+msgid "Network → Interfaces"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:574
+msgid "MAC address aging"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:575
+msgid "Aging time (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:576
+msgid "4–956 s, 300 s by default."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:577
+msgid "Effective aging time (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:578
+msgid "Static MAC addresses"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:579
+msgid "New static MAC address"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:580 www/luci-static/resources/view/network/switchctl.js:587
+msgid "MAC address"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:584
+msgid "Filter"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:587
+msgid "Type"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:587
+msgid "Age (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:591
+msgid "No matching entry"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:591
+msgid "No learned address"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:595
+msgid "MAC address table"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:595
+msgid "Learned MAC addresses"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:596
+msgid "Refresh"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:600 www/luci-static/resources/view/network/switchctl.js:699
+msgid "Port protection"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:602 www/luci-static/resources/view/network/switchctl.js:603
+msgid "Port isolation"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:604
+msgid "Storm control"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Broadcast (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Multicast (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Unknown unicast (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:607
+msgid "Range 64–2500000 kbit/s. Leave empty for no limit."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:610
+msgid "BPDU filter"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:615 www/luci-static/resources/view/network/switchctl.js:700
+msgid "Spanning tree"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:616
+msgid "Hardware forwarding with STP"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:617
+msgid "Hardware forwarding with RSTP"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:620
+msgid "Bridges"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:623
+#, javascript-format
+msgid "Bridge %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:627
+msgid "Bridge priority"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:628
+msgid "Forward delay (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:629
+msgid "Hello time (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:630
+msgid "Max age (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:631
+msgid "Port states"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:635 www/luci-static/resources/view/network/switchctl.js:636
+msgid "Port mirroring"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:638
+msgid "Observing port"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:639
+msgid "Mirrored ports (ingress)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:639
+msgid "Mirrored ports (egress)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:640
+msgid "Link aggregation"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:641
+#, javascript-format
+msgid "Aggregation group %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:642 www/luci-static/resources/view/network/turboacc.js:101 www/luci-static/resources/view/system/fancontrol.js:137
+msgid "Mode"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:643
+msgid "Member ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:644
+msgid "Trunk ID"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:644
+msgid "Range 0–15."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:645
+msgid "Bond device"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:650 www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/switchctl.js:659
+msgid "IGMP/MLD snooping"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/switchctl.js:661 www/luci-static/resources/view/network/switchctl.js:664
+msgid "Querier"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Unknown multicast"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Router ports only"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:653
+msgid "Snooping per VLAN"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:662
+msgid "Fast leave"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:665
+msgid "IGMP version"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:666
+msgid "MLD version"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:667
+msgid "Query interval (s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:668
+msgid "IGMP querier address"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:669
+msgid "MLD querier address"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:670
+msgid "Router ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:675 www/luci-static/resources/view/network/switchctl.js:703
+msgid "QoS"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:677
+msgid "Trust mode"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:678
+msgid "Priority source"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:679
+msgid "Default priority"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:679
+msgid "Range 0–7."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:680
+msgid "PCP-to-queue mapping"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:681 www/luci-static/resources/view/network/switchctl.js:682
+msgid "Enter as PCP:queue, both 0–7."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:683
+msgid "Scheduling"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:686
+msgid "Rate limiting"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:686
+msgid "In kbit/s. Leave empty for no limit. NPU ports can limit egress only."
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:688
+msgid "Egress rate (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:692
+#, javascript-format
+msgid "Range %d–10000000"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:694
+msgid "Rate counting"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:695
+msgid "Ingress rate (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:696
+msgid "Ingress burst (bytes)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:701
+msgid "Mirroring and aggregation"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:724
+msgid "Unassigned"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:752
+msgid "Assigned to"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:755 www/luci-static/resources/view/network/turboacc.js:192
+msgid "No interface on front ports"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:767
+msgid "Status LED: fault"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:768
+#, javascript-format
+msgid "NPU fast path: restarted after failure (%s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:769
+#, javascript-format
+msgid "Switch configuration error: %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:773
+msgid "QoS not applied"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:773
+msgid "Setting"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:774
+msgid "Aggregation status"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:774
+msgid "Group"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:774 www/luci-static/resources/view/network/switchctl.js:775
+msgctxt "Forwarding path"
+msgid "Path"
+msgstr ""
+
+#: www/luci-static/resources/view/network/switchctl.js:775
+msgid "Snooping status"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:54
+msgid "Settings"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:62 www/luci-static/resources/view/network/turboacc.js:63 www/luci-static/resources/view/network/turboacc.js:143
+msgid "NPU offload"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:64
+msgid "Also controls IPsec offload and IPsec tunnel steering. Turning it off rekeys offloaded IPsec tunnels onto the CPU."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:65
+msgid "PPPoE and tunnel WAN offload"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:65
+msgid "Supports PPPoE, DS-Lite, MAP-E and IPIP6."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:67
+msgid "WAN interfaces"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:68
+msgid "All supported"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:73
+msgid "Invalid interface name"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:75
+msgid "Bridging"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:76 www/luci-static/resources/view/network/turboacc.js:143
+msgid "Bridge offload"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:77
+msgid "Bridge membership tracking"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:78
+msgid "Receive queues"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Hash mode"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Queue"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Parser (inner PPPoE header)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:82
+msgid "Port mask"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:83
+#, javascript-format
+msgid "Range 0–%d."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:85 www/luci-static/resources/view/network/turboacc.js:144
+msgid "IPsec tunnel steering"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:85
+msgid "Gives each IPsec tunnel its own receive queue."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:86
+msgid "Rule changes"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:87
+msgid "Offloaded flow recheck"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:87
+msgid "Firewall and ipset changes also apply to offloaded connections."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:88
+msgid "Recheck delay (ms)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:89
+msgid "0–60000 ms, 200 ms by default."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:91
+msgid "Keep DSCP on offloaded flows"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:92
+msgid "Keeps the DSCP set by mangle rules after IPv4 and IPv6 flows are offloaded. ECN is not changed."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:95 www/luci-static/resources/view/network/turboacc.js:97 www/luci-static/resources/view/network/turboacc.js:145
+msgid "WAN QoS"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:102 www/luci-static/resources/view/network/turboacc.js:196 www/luci-static/resources/view/network/turboacc.js:200
+msgid "Hardware"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:103
+msgid "SQM (not installed)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:109
+msgid "WAN port"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:112
+msgid "Upload (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:112
+msgid "Range 100–10000000 kbit/s."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:113
+msgid "Download (kbit/s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:114
+msgid "NPU WAN port: download port required."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:115
+msgid "Download port"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:118
+msgid "Priority queuing"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:124 www/luci-static/resources/view/network/turboacc.js:145
+msgid "FullCone NAT"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:125
+msgid "Using FullCone NAT can improve gaming performance effectively"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:127
+msgid "Enable FullCone NAT"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:128
+msgid "Excluded zones"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:128
+msgid "These zones keep plain masquerading."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:143
+msgid "PPPoE and tunnel WANs"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:144
+msgid "Rule recheck"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:144
+msgid "NPU fast path"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:145
+msgid "Unencrypted IPsec"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:152
+msgid "kernel module nft_fullcone not loaded, masquerading kept"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:153
+msgid "nftables without the fullcone statement, masquerading kept"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:154
+msgid "not applied, reload the firewall"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:157
+msgid "No zone with masquerading"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:163
+msgid "Runtime value differs from configuration"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:164
+#, javascript-format
+msgid "%d active"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:171
+#, javascript-format
+msgid "Steered tunnels: %d/%d"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "IPsec tunnels"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Peer"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Decrypt queue"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Encrypt queue"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:177
+msgid "Restarted after failure"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:181
+#, javascript-format
+msgid "%d connections"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:183
+#, javascript-format
+msgid "IPsec traffic unencrypted after source NAT: %d connections"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:184
+msgid "Add a NAT rule with action ACCEPT for the remote IPsec subnet under Firewall - NAT Rules, or add this section to /etc/config/firewall, then reload the firewall."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:185
+msgid "Firewall - NAT Rules"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:209
+msgid "NPU shaping"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:212
+#, javascript-format
+msgid "Shaped ports: %d"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "WAN QoS status"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Shaping"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Rate"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Acceleration"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:231
+msgid "Rules kept on the CPU"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:232
+msgid "Connections that reach these rules are forwarded by the CPU, so the rules take effect on every packet."
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Family"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Firewall table"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Chain"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Rule"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Name"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Match / target"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Connections"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:244
+#, javascript-format
+msgid "%s, %s: rule %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:245
+#, javascript-format
+msgid "%s, %s: no verdict (%s)"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:247
+#, javascript-format
+msgid "%s, port %s, %s: rule %s"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:250
+msgid "Firewall rules may act on bridged traffic of hardware bridges"
+msgstr ""
+
+#: www/luci-static/resources/view/network/turboacc.js:251
+msgid "Bridged traffic of these bridges or ports is forwarded by the NPU per connection or by the CPU, not by the switch ASIC. Limiting the rules to other interfaces restores switch ASIC forwarding."
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:20
+msgid "Temperature monitoring"
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:36 www/luci-static/resources/view/status/include/12_sensors.js:68
+msgid "CPU / Board"
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:38 www/luci-static/resources/view/status/include/12_sensors.js:70
+msgid "NPU / Switch ASIC"
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:40 www/luci-static/resources/view/status/include/12_sensors.js:72 www/luci-static/resources/view/status/include/12_sensors.js:75
+msgid "Fan"
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60
+msgid "CPU"
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60 www/luci-static/resources/view/system/fancontrol.js:31
+msgid "System"
+msgstr ""
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60
+msgid "Board"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47 www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Any"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "User"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "Mail"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Daemon"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Auth"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Syslog"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "LPR"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "News"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "UUCP"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "Cron"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "Auth Priv"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "FTP"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "NTP"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "Log audit"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "Log alert"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Scheduling daemon"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Local 0"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Local 1"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 2"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 3"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 4"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 5"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 6"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 7"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Emergency"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Alert"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Critical"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Error"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Notice"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Info"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:59
+msgid "Debug"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:133
+msgctxt "scroll to bottom (the tail) of the log file"
+msgid "Scroll to tail"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:135
+msgctxt "scroll to top (the head) of the log file"
+msgid "Scroll to head"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:168
+msgid "Delete the saved log? The live log is not affected."
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:172
+msgid "Saved log deleted."
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:175
+#, javascript-format
+msgid "Saved log deletion failed: %s"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:178
+msgid "Delete saved log"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:181
+#, javascript-format
+msgid "Device service logs at level %s and above are kept in %s, up to %d KiB."
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:182
+msgid "Log saving: not running"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:185 src/platform/files/usr/share/luci/menu.d/luci-app-logkeep.json:3
+msgid "System Log"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:188 www/luci-static/resources/view/status/syslog_persistent.js:190 www/luci-static/resources/view/status/syslog_persistent.js:194
+msgid "Not"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:189
+msgid "facility:"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:191
+msgid "severity:"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:195
+msgid "including:"
+msgstr ""
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:199
+msgid "Include saved log"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "System (SYSTIN)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "Board (CPUTIN)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "Board (AUXTIN1)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:31
+msgid "System fan"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:35
+msgid "NPU overheat protection"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:35
+msgid "Switch ASIC overheat protection"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:71
+msgid "Active curve"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:76 www/luci-static/resources/view/system/fancontrol.js:90
+msgid "Fan control"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:76 www/luci-static/resources/view/system/fancontrol.js:119
+msgid "No controllable fan"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:83
+msgid "Triggered"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:84
+msgid "Not triggered"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:90
+msgid "Not running"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:118 www/luci-static/resources/view/system/fancontrol.js:124 src/platform/files/usr/share/luci/menu.d/luci-app-fancontrol.json:3
+msgid "Fan Control"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:135
+msgid "Fan curve"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:139
+msgid "Custom"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:142 www/luci-static/resources/view/system/fancontrol.js:230
+msgid "Default curve"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:144
+msgid "Not available"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:147
+msgid "Sensor"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:159
+#, javascript-format
+msgid "Point %d (°C)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:167 www/luci-static/resources/view/system/fancontrol.js:189
+#, javascript-format
+msgid "Must not be lower than point %d"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:172
+#, javascript-format
+msgid "Point %d duty (%%)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:185
+#, javascript-format
+msgid "Last point must be 100%"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:215
+msgid "Values loaded; effective after save."
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:219
+msgid "Restore default"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:229
+msgid "Load curve"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:236
+msgid "Preset"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:237
+msgid "Quiet"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:238
+#, javascript-format
+msgid "Quiet: %s."
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:252
+msgid "Between the lower and upper temperature the minimum duty rises in proportion; at the upper temperature, or when the temperature cannot be read, it is the full minimum duty."
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:254
+msgid "The switch ASIC temperature is not readable while its ports are closed; the check is skipped then."
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:256
+msgid "Enabled"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:260
+msgid "Upper temperature (°C)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:264
+msgid "Lower temperature (°C)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:269
+msgid "Must be lower than upper temperature"
+msgstr ""
+
+#: www/luci-static/resources/view/system/fancontrol.js:275
+#, javascript-format
+msgid "Minimum duty (%)"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:24 www/luci-static/resources/view/system/poe.js:107 src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:29
+msgid "PoE"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:43
+msgid "PoE power supply"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:49 www/luci-static/resources/view/system/poe.js:113
+msgid "PoE class"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:50 www/luci-static/resources/view/system/poe.js:81 www/luci-static/resources/view/system/poe.js:113
+msgid "Power consumption"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:55
+#, javascript-format
+msgid "Port %s: power cycled"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:58
+msgid "Power cycle"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Valid"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Short circuit"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Open circuit"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:65
+msgid "Detection"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:79
+msgid "Controller"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:80
+msgid "Power budget"
+msgstr ""
+
+#: www/luci-static/resources/view/system/poe.js:106
+msgid "No PoE ports"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:21
+#, javascript-format
+msgid "Config (%s) validation failure"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:22
+#, javascript-format
+msgid "%s binary cannot be found"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:23
+#, javascript-format
+msgid "Resolver set support (%s) requires ipset, but ipset binary cannot be found"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:24
+#, javascript-format
+msgid "The %s service is currently disabled"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:25 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:130
+#, javascript-format
+msgid "Policy '%s' has no source/destination parameters"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:26
+#, javascript-format
+msgid "Policy '%s' has no assigned DNS"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:27
+#, javascript-format
+msgid "Policy '%s' has an unknown interface"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:28
+#, javascript-format
+msgid "Failed to set up '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:29
+#, javascript-format
+msgid "Custom user file '%s' not found or empty"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:30
+#, javascript-format
+msgid "Error running custom user file '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:31
+msgid "Failed to set up any gateway"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:32
+#, javascript-format
+msgid "Skipping IPv6 policy '%s' as IPv6 support is disabled"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:33
+#, javascript-format
+msgid "Mismatched IP family between in policy '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:34 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:133
+#, javascript-format
+msgid "Unknown protocol in policy '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:35
+#, javascript-format
+msgid "Insertion failed for IPv4 for policy '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:36
+#, javascript-format
+msgid "Failed to resolve '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:37
+#, javascript-format
+msgid "Command failed: '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:38
+#, javascript-format
+msgid "Failed to download '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:42
+#, javascript-format
+msgid "Resolver set (%s) is not supported on this system."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:43
+#, javascript-format
+msgid "Dnsmasq instance (%s) targeted in settings, but it doesn't have its own confdir"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:136
+#, javascript-format
+msgid "Unknown entry in policy '%s'"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:177
+msgid "Stopped."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:177
+msgid "Stopped (Disabled)."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:181
+msgid "Service Gateways"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:186
+#, javascript-format
+msgid "The %s indicates default gateway. See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:248
+msgid "Output verbosity"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:249
+msgid "Controls both system log and console output verbosity."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:250
+msgid "Suppress/No output"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:251
+msgid "Condensed output"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:255
+msgid "Strict enforcement"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:256
+#, javascript-format
+msgid "See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:257
+msgid "Do not enforce policies when their gateway is down"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:258
+msgid "Strictly enforce policies when their gateway is down"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:261
+msgid "Use resolver set support for domains"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:262
+#, javascript-format
+msgid "The %s is not supported on this system."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:263
+#, javascript-format
+msgid "Please check the %sREADME%s before changing this option."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:265
+msgid "Dnsmasq nft set"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:273
+#, javascript-format
+msgid "%sWARNING:%s Please make sure to check the %sREADME%s before changing anything in this section! Change any of the settings below with extreme caution!%s"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:276
+msgid "Supported Interfaces"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:277
+#, javascript-format
+msgid "Allows to specify the list of interface names to be explicitly supported by the service. Can be useful if your OpenVPN tunnels have dev option other than tun* or tap* or specific use cases of WireGuard servers. See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:282
+#, javascript-format
+msgid "Allows to specify the list of interface names to be ignored by the service. Can be useful for an OpenVPN server running on OpenWrt device. WireGuard servers, which have a listen_port defined, are handled automatically, do not add those here.See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:286
+msgid "Rule Create option"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:287
+msgid "Select Add for -A/add and Insert for -I/Insert."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:289
+msgid "Insert"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:293
+msgid "Force the ICMP protocol interface."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:294
+msgid "No Change"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:298 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:307
+msgid "WAN Table FW Mark"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:299
+msgid "Starting (Uplink Interface) FW Mark for marks used by the service. High starting mark is used to avoid conflict with SQM/QoS. Change with caution together with"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:300 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:305
+msgid "Service FW Mask"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:306
+msgid "FW Mask used by the service. High mask is used to avoid conflict with SQM/QoS. Change with caution together with"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:312
+msgid "Add Ignore Target"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:313
+#, javascript-format
+msgid "Adds 'ignore' to the list of interfaces for policies. See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:319
+msgid "Supported Protocols"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:320
+msgid "Display these protocols in protocol column in Web UI."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:324
+#, javascript-format
+msgid "Name, interface and at least one other field are required. Multiple local and remote addresses/devices/domains and ports can be space separated. Placeholders below represent just the format/syntax and will not be used if fields are left blank. For more information on options, check the %sREADME%s."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:340 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:404
+msgid "Local addresses / devices"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:388
+#, javascript-format
+msgid "Name, local address and remote DNS fields are required. Multiple local addresses/devices can be space separated. For more information on options, check the %sREADME%s."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:418
+#, javascript-format
+msgid "Set DSCP tags (in range between 1 and 63) for specific interfaces. See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:424
+msgid "Custom User File Includes"
+msgstr ""
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:425
+#, javascript-format
+msgid "Run the following user files after setting up but before restarting DNSMASQ. See the %sREADME%s for details."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:24
+#, javascript-format
+msgid "Upstream interface %s: not up"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:25
+#, javascript-format
+msgid "Port %s: not present"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:26
+#, javascript-format
+msgid "Upstream interface %s: no IPv4 address"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:27
+#, javascript-format
+msgid "Address %s: invalid"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:28
+#, javascript-format
+msgid "Private address %s: invalid"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:29
+#, javascript-format
+msgid "Private address %s: among the handed-over addresses"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:30
+#, javascript-format
+msgid "DS-Lite address of this device %s: invalid"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:31
+#, javascript-format
+msgid "Tunnel type: not detected for protocol %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:32
+#, javascript-format
+msgid "Tunnel type %s: invalid"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:33
+#, javascript-format
+msgid "Tunnel type %s: does not match the tunnel address"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:34
+#, javascript-format
+msgid "Upstream interface %s: in use by another passthrough instance"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:35
+#, javascript-format
+msgid "Port: in use by %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:36
+#, javascript-format
+msgid "Address: in use by %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:37
+#, javascript-format
+msgid "Gateway %s: not available for a block"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:38
+#, javascript-format
+msgid "Gateway %s: needs a block of addresses"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:39
+#, javascript-format
+msgid "Gateway: no neighbouring address for %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:40
+#, javascript-format
+msgid "Block: DHCP leases at most %s addresses"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:41
+#, javascript-format
+msgid "Block %s: needs /30 or larger for this gateway"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:42
+msgid "DHCP: configuration rejected by dnsmasq"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:63
+#, javascript-format
+msgid "Port %s: no link"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:66
+msgid "DHCP: waiting for a request"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:66
+msgid "Downstream: no device seen"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:72 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:257
+msgid "Fixed IP"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:83
+#, javascript-format
+msgid "Address: %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:84
+#, javascript-format
+msgid "Addresses: %s – %s (%d)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:85
+#, javascript-format
+msgid "Netmask: %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:87
+#, javascript-format
+msgid "Gateway: %s, or any address outside these"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:88
+#, javascript-format
+msgid "Gateway: %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:89
+#, javascript-format
+msgid "DNS: %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:89
+#, javascript-format
+msgid "DNS: %s (optional)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:90
+#, javascript-format
+msgid "DHCP: lease time %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:90
+msgid "DHCP: off, set by hand"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:95
+#, javascript-format
+msgid "DHCP: %d of %d addresses; set .0 and .255 by hand"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:98
+#, javascript-format
+msgid "This device: %s"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:143
+msgid "Hands the IPv4 addresses of the IPv4 over IPv6 tunnel or PPPoE session to the device on the specified downstream port."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:151 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:187 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:72 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:122
+msgid "Unnamed instance"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:163 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:191 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:90 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:132
+msgid "Upstream interface"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:164 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:197
+msgid "Downstream port"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:165
+msgid "Downstream settings"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:168 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:184
+msgid "RX"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:169 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:185
+msgid "TX"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:192
+msgid "Fixed IP (IPIP6), MAP-E, DS-Lite or PPPoE interface."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:198
+msgid "Port the downstream device is connected to."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:205
+msgid "Empty for the address of the interface; a block such as 203.0.113.8/29 for several addresses."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:214
+msgid "For devices that do not accept a gateway outside the subnet."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:218
+msgid "Private address (recommended)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:219
+msgid "Neighbouring address, /31"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:220
+msgid "Neighbouring address, /30"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:228
+msgid "For devices that do not accept a gateway outside the subnet; 3 fewer usable addresses."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:232
+msgid "Private address (recommended, every address usable)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:233
+msgid "One address as the gateway (3 fewer usable)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:238
+msgid "Addressing"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:239
+msgid "Manual addressing uses the values in the Downstream settings column."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:246
+msgid "DNS servers"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:247
+msgid "Empty for this device as DNS relay."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:254
+msgid "Tunnel type"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:255
+msgid "Required when the protocol of the tunnel is not recognised."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:264
+msgid "Private address of this device"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:265
+msgid "Gateway address on the downstream port; DHCP answers from it."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:271
+msgid "Same as the DHCP of this port, otherwise 12h"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:21
+msgid "In use by link aggregation"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:22
+msgid "In use by upstream interface"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:23
+msgid "In use by another PPPoE passthrough instance"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:24
+msgid "Not on a front-panel port"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:25
+msgid "Downstream ports: limit reached"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:26
+msgid "Link aggregation: not supported (mode)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:27
+msgid "Link aggregation: no active member"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:28
+msgid "Link aggregation: more than 8 active members"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:33
+msgid "Upstream interface: not found"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:34
+msgid "Upstream interfaces: limit reached"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:35
+msgid "Upstream interface: no MAC address"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:36
+msgid "Downstream ports: none usable"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:37
+msgid "Upstream interface: not supported (port bridged in the switch chip)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:38
+msgid "Upstream interface: not supported (underlying device)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:39
+msgid "Upstream interface: invalid device name"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:40
+msgid "Upstream interface: invalid VLAN ID"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:42
+msgid "Upstream interface: off (bridge firewall rules present)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:43
+msgid "Upstream interface: off (bridge firewall check unavailable)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:44
+msgid "Upstream interface: off (bridge ports blocked by spanning tree)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:64
+msgid "Lets devices on the downstream ports establish their own PPPoE connections."
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:95 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:140
+msgid "Downstream ports"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:99 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:149
+#, javascript-format
+msgctxt "port refused"
+msgid "%s (%s)"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:102 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:202
+msgid "Clients"
+msgstr ""
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:183
+msgid "Session ID"
+msgstr ""
+
+#: src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:16
+msgid "TurboACC"
+msgstr ""
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-fancontrol.json:3
+msgid "Grant access to fan control"
+msgstr ""
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-fancontrol.json:21
+msgid "Grant access to temperature and fan status display"
+msgstr ""
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-logkeep.json:3
+msgid "Grant access to the persistent system log records"
+msgstr ""
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-platform.json:3
+msgid "Grant access to switch and acceleration settings"
+msgstr ""
+
+#: package/luci-app-pbr/files/usr/share/rpcd/acl.d/luci-app-pbr.json:3
+msgid "Grant UCI and file access for luci-app-pbr"
+msgstr ""
+
+#: package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:3
+msgid "Passthrough"
+msgstr ""
+
+#: package/luci-app-passthrough/files/usr/share/rpcd/acl.d/luci-app-passthrough.json:3
+msgid "Grant access to the passthrough configuration and status"
+msgstr ""

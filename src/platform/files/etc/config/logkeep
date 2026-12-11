@@ -1,0 +1,15 @@
+# Persistent syslog of this project: lines tagged by npud, switchd and the hardware scripts (and list tags) at or above
+# level. OpenWrt's own logs and the logd/system config are untouched.
+config logkeep 'main'
+	# level: crit / err / warn / notice / info / debug (default warn)
+	option level 'warn'
+	# ring file size limit (KiB); the oldest half is overwritten when full
+	option max_kb '8192'
+	# same tag and message logged once per N seconds, then "repeated N more times" (0 = no merging)
+	option dedup_sec '60'
+	# daily write limit (KiB); beyond it only crit and above
+	option daily_kb '2048'
+	# flush interval (seconds); crit is written at once
+	option flush_sec '15'
+	# extra tags to keep
+	# list tags 'pppd'

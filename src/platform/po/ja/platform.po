@@ -1,0 +1,2869 @@
+# XGS WebUI translations (ja).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: ja\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: www/luci-static/resources/platform/common.js:19 www/luci-static/resources/platform/common.js:23 www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/status/include/12_sensors.js:61
+msgid "Switch ASIC"
+msgstr "スイッチASIC"
+
+#: www/luci-static/resources/platform/common.js:19
+msgid "Switch ASIC (CPU attached)"
+msgstr "スイッチASIC（CPU 接続）"
+
+#: www/luci-static/resources/platform/common.js:20
+msgid "NPU (bond)"
+msgstr "NPU（ボンド）"
+
+#: www/luci-static/resources/platform/common.js:21
+msgid "NPU (CPU attached)"
+msgstr "NPU（CPU 接続）"
+
+#: www/luci-static/resources/platform/common.js:21
+msgid "Switch ASIC + NPU"
+msgstr "スイッチASIC + NPU"
+
+#: www/luci-static/resources/platform/common.js:22 www/luci-static/resources/platform/common.js:168 www/luci-static/resources/platform/common.js:263 www/luci-static/resources/view/network/switchctl.js:733 www/luci-static/resources/view/system/poe.js:62
+msgid "Unknown"
+msgstr "不明"
+
+#: www/luci-static/resources/platform/common.js:22
+msgid "Pending"
+msgstr "適用待ち"
+
+#: www/luci-static/resources/platform/common.js:23 www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Flood"
+msgstr "フラッディング"
+
+#: www/luci-static/resources/platform/common.js:23
+msgid "Routed (no switching)"
+msgstr "ルーティング（スイッチングなし）"
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "NPU offload: disabled"
+msgstr "NPU オフロード：無効"
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "NPU offload: status unknown"
+msgstr "NPU オフロード：状態不明"
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "Device offload: status unknown"
+msgstr "デバイスオフロード：状態不明"
+
+#: www/luci-static/resources/platform/common.js:31
+msgid "Address: not configured"
+msgstr "アドレス：未設定"
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: down"
+msgstr "インターフェース：停止"
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: status unknown"
+msgstr "インターフェース：状態不明"
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: status unreadable"
+msgstr "インターフェース：状態読み取り不可"
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device offload: not supported (device type)"
+msgstr "デバイスオフロード：非対応（デバイス種別）"
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device offload: disabled"
+msgstr "デバイスオフロード：無効"
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device: down"
+msgstr "デバイス：停止"
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device: no status"
+msgstr "デバイス：状態なし"
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device topology: unknown"
+msgstr "デバイス構成：不明"
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device offload: support unknown"
+msgstr "デバイスオフロード：対応不明"
+
+#: www/luci-static/resources/platform/common.js:35
+msgid "Bridge offload: disabled"
+msgstr "ブリッジオフロード：無効"
+
+#: www/luci-static/resources/platform/common.js:35
+msgid "Offload: not supported (QinQ)"
+msgstr "オフロード：非対応（QinQ）"
+
+#: www/luci-static/resources/platform/common.js:36
+msgid "WAN offload: not active"
+msgstr "WAN オフロード：未適用"
+
+#: www/luci-static/resources/platform/common.js:36 www/luci-static/resources/platform/common.js:38
+msgid "WAN offload: status unknown"
+msgstr "WAN オフロード：状態不明"
+
+#: www/luci-static/resources/platform/common.js:37 www/luci-static/resources/platform/common.js:38
+msgid "WAN offload: status inconsistent"
+msgstr "WAN オフロード：状態不一致"
+
+#: www/luci-static/resources/platform/common.js:37
+msgid "WAN offload: not supported (address family)"
+msgstr "WAN オフロード：非対応（アドレスファミリー）"
+
+#: www/luci-static/resources/platform/common.js:38 www/luci-static/resources/platform/common.js:42
+msgid "WAN offload: status unreadable"
+msgstr "WAN オフロード：状態読み取り不可"
+
+#: www/luci-static/resources/platform/common.js:39
+msgid "Acceleration service: not running"
+msgstr "高速化サービス：停止中"
+
+#: www/luci-static/resources/platform/common.js:39
+msgid "WAN offload: resources exhausted"
+msgstr "WAN オフロード：リソース不足"
+
+#: www/luci-static/resources/platform/common.js:40
+msgid "WAN offload: not supported (underlying device)"
+msgstr "WAN オフロード：非対応（下位デバイス）"
+
+#: www/luci-static/resources/platform/common.js:40
+msgid "Offload: suspended (policy commit failed)"
+msgstr "オフロード：一時停止（ポリシー適用失敗）"
+
+#: www/luci-static/resources/platform/common.js:41
+msgid "WAN offload: not supported (device is a bridge or bond member)"
+msgstr "WAN オフロード：非対応（デバイスがブリッジまたはボンドのメンバー）"
+
+#: www/luci-static/resources/platform/common.js:41
+msgid "WAN offload: not supported (no front port in the bridge)"
+msgstr "WAN オフロード：非対応（ブリッジに前面ポートなし）"
+
+#: www/luci-static/resources/platform/common.js:42
+msgid "WAN offload: not supported (bridge without PVID)"
+msgstr "WAN オフロード：非対応（ブリッジに PVID なし）"
+
+#: www/luci-static/resources/platform/common.js:43
+msgid "WAN offload: waiting for the peer on a bridge port"
+msgstr "WAN オフロード：ブリッジポート上の対向待ち"
+
+#: www/luci-static/resources/platform/common.js:44
+msgid "WAN offload: not active (bridge port VLAN not registered in the NPU)"
+msgstr "WAN オフロード：未適用（ブリッジポートの VLAN が NPU に未登録）"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Configuration: error"
+msgstr "設定：エラー"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Status: outdated"
+msgstr "状態：期限切れ"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Status: not available"
+msgstr "状態：利用不可"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Service: not running"
+msgstr "サービス：停止中"
+
+#: www/luci-static/resources/platform/common.js:46
+msgid "Bond offload: status unavailable"
+msgstr "ボンドオフロード：状態取得不可"
+
+#: www/luci-static/resources/platform/common.js:46
+msgid "Bond offload: not active (non-NPU member ports)"
+msgstr "ボンドオフロード：未適用（NPU 以外のメンバーポート）"
+
+#: www/luci-static/resources/platform/common.js:47
+msgid "Bond offload: not active (member offload disabled)"
+msgstr "ボンドオフロード：未適用（メンバーのオフロード無効）"
+
+#: www/luci-static/resources/platform/common.js:47
+msgid "Bond offload: not active (queue override)"
+msgstr "ボンドオフロード：未適用（キュー上書き）"
+
+#: www/luci-static/resources/platform/common.js:48
+msgid "Bond offload: not supported (bond mode)"
+msgstr "ボンドオフロード：非対応（ボンドモード）"
+
+#: www/luci-static/resources/platform/common.js:48
+msgid "Bond: no active member"
+msgstr "ボンド：有効メンバーなし"
+
+#: www/luci-static/resources/platform/common.js:49
+msgid "Switching: router (NPU port)"
+msgstr "スイッチング：ルーター処理（NPU ポート）"
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "Switching: CPU (stacked VLAN device in the bridge)"
+msgstr "スイッチング：CPU（ブリッジメンバーが多段 VLAN デバイス）"
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "Switching: CPU (bond mode or members the NPU cannot follow)"
+msgstr "スイッチング：CPU（NPU が追従できない bond モード／メンバー）"
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "NPU: restarted"
+msgstr "NPU：再起動"
+
+#: www/luci-static/resources/platform/common.js:52
+msgid "Switch control: disabled"
+msgstr "スイッチ制御：無効"
+
+#: www/luci-static/resources/platform/common.js:52 www/luci-static/resources/platform/common.js:53
+msgid "Switch ASIC: no port in use"
+msgstr "スイッチASIC：使用中のポートなし"
+
+#: www/luci-static/resources/platform/common.js:53
+msgid "Switch service: not running"
+msgstr "スイッチサービス：停止中"
+
+#: www/luci-static/resources/platform/common.js:53
+msgid "Switch status: not confirmed"
+msgstr "スイッチ状態：未確認"
+
+#: www/luci-static/resources/platform/common.js:54
+msgid "Port mode: update failed"
+msgstr "ポートモード：更新失敗"
+
+#: www/luci-static/resources/platform/common.js:54
+msgid "VLAN: CPU only"
+msgstr "VLAN：CPU のみ"
+
+#: www/luci-static/resources/platform/common.js:55
+msgid "Forwarding: CPU"
+msgstr "転送：CPU"
+
+#: www/luci-static/resources/platform/common.js:56
+msgid "Hardware bridging: kernel module missing"
+msgstr "ハードウェアブリッジ：カーネルモジュールなし"
+
+#: www/luci-static/resources/platform/common.js:56
+msgid "Hardware bridging: updating"
+msgstr "ハードウェアブリッジ：更新中"
+
+#: www/luci-static/resources/platform/common.js:57
+msgid "Hardware bridging: disabled"
+msgstr "ハードウェアブリッジ：無効"
+
+#: www/luci-static/resources/platform/common.js:57 www/luci-static/resources/platform/common.js:58
+msgid "Hardware bridging: verification failed (CPU forwarding)"
+msgstr "ハードウェアブリッジ：検証失敗（CPU 転送）"
+
+#: www/luci-static/resources/platform/common.js:58
+msgid "Hardware bridging: status unknown"
+msgstr "ハードウェアブリッジ：状態不明"
+
+#: www/luci-static/resources/platform/common.js:59
+msgid "Switch ASIC: configuration restored (external change)"
+msgstr "スイッチASIC：設定を復元（外部変更）"
+
+#: www/luci-static/resources/platform/common.js:59
+msgid "Control frames: not delivered to router"
+msgstr "制御フレーム：ルーター未到達"
+
+#: www/luci-static/resources/platform/common.js:60
+msgid "Multicast snooping: not active (IGMPv3/MLDv2 required)"
+msgstr "マルチキャストスヌーピング：未適用（IGMPv3/MLDv2 必須）"
+
+#: www/luci-static/resources/platform/common.js:60
+msgid "Control frames to router: disabled"
+msgstr "ルーターへの制御フレーム転送：無効"
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation: updating"
+msgstr "リンクアグリゲーション：更新中"
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation: status unknown"
+msgstr "リンクアグリゲーション：状態不明"
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation monitor: not running"
+msgstr "リンクアグリゲーション監視：停止中"
+
+#: www/luci-static/resources/platform/common.js:62
+msgid "Hardware aggregation: inactive (CPU forwarding)"
+msgstr "ハードウェアアグリゲーション：未適用（CPU 転送）"
+
+#: www/luci-static/resources/platform/common.js:63
+msgid "Multicast snooping: status unknown"
+msgstr "マルチキャストスヌーピング：状態不明"
+
+#: www/luci-static/resources/platform/common.js:63
+msgid "Multicast snooping: inactive (no querier), multicast sent to all ports"
+msgstr "マルチキャストスヌーピング：クエリアーがないため未適用。マルチキャストは全ポートに送信"
+
+#: www/luci-static/resources/platform/common.js:64
+msgid "Multicast snooping: inactive (no port to snoop), multicast sent to all ports"
+msgstr "マルチキャストスヌーピング：対象ポートがないため未適用。マルチキャストは全ポートに送信"
+
+#: www/luci-static/resources/platform/common.js:64
+msgid "Multicast snooping: stopped (flooding)"
+msgstr "マルチキャストスヌーピング：停止（フラッディング）"
+
+#: www/luci-static/resources/platform/common.js:65
+msgid "Multicast snooping: limited (port carries router VLANs)"
+msgstr "マルチキャストスヌーピング：制限あり（ポートがルーター VLAN を伝送）"
+
+#: www/luci-static/resources/platform/common.js:65
+msgid "Multicast snooping: limited (port shared with unsnooped VLAN)"
+msgstr "マルチキャストスヌーピング：制限あり（非スヌーピング VLAN と共用）"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "QoS: status unknown"
+msgstr "QoS：状態不明"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "QoS: status unreadable"
+msgstr "QoS：状態読み取り不可"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "Port: disabled"
+msgstr "ポート：無効"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "Configuration: not applied"
+msgstr "設定：未適用"
+
+#: www/luci-static/resources/platform/common.js:67
+msgid "Router bridge: not present"
+msgstr "ルーターブリッジ：なし"
+
+#: www/luci-static/resources/platform/common.js:67
+msgid "Forwarding: CPU (VLAN configuration)"
+msgstr "転送：CPU（VLAN 構成）"
+
+#: www/luci-static/resources/platform/common.js:68
+msgid "Port: in use by router"
+msgstr "ポート：ルーター使用中"
+
+#: www/luci-static/resources/platform/common.js:69
+msgid "VLAN ID: in use by router, switch VLAN not applied"
+msgstr "VLAN ID：ルーターが使用中のため、スイッチ VLAN は未適用"
+
+#: www/luci-static/resources/platform/common.js:70
+msgid "Port: reserved by a locked switch VLAN (router side not applied in the switch chip)"
+msgstr "ポート：ロックされたスイッチ VLAN が使用中（ルーター側はスイッチチップに未適用）"
+
+#: www/luci-static/resources/platform/common.js:71
+msgid "VLAN ID: reserved by a locked switch VLAN (router VLAN not applied in the switch chip)"
+msgstr "VLAN ID：ロックされたスイッチ VLAN が使用中（ルーター VLAN はスイッチチップに未適用）"
+
+#: www/luci-static/resources/platform/common.js:72
+msgid "Ports: shared with a CPU-only router VLAN (port removed from the switch VLAN)"
+msgstr "ポート：CPU 経由のみのルーター VLAN と共用（ポートをスイッチ VLAN から除外）"
+
+#: www/luci-static/resources/platform/common.js:73
+msgid "Switch VLAN: one port left. The port stays up but forwards nothing until another port joins."
+msgstr "スイッチ VLAN：残り 1 ポートです。ポートは有効のままですが、他のポートが加わるまで転送しません。"
+
+#: www/luci-static/resources/platform/common.js:74
+msgid "Port: unmanaged (in router bridge)"
+msgstr "ポート：管理対象外（ルーターブリッジ所属）"
+
+#: www/luci-static/resources/platform/common.js:74
+msgid "Port: in multiple router bridges"
+msgstr "ポート：複数のルーターブリッジに所属"
+
+#: www/luci-static/resources/platform/common.js:75
+msgid "Port: untagged in multiple router VLANs"
+msgstr "ポート：複数のルーター VLAN でタグなし"
+
+#: www/luci-static/resources/platform/common.js:76
+msgid "Forwarding: CPU (fewer than two STP forwarding ports)"
+msgstr "転送：CPU（STP 転送ポートが 2 未満）"
+
+#: www/luci-static/resources/platform/common.js:77
+msgid "Forwarding: CPU (STP)"
+msgstr "転送：CPU（STP）"
+
+#: www/luci-static/resources/platform/common.js:77
+msgid "STP: not supported in switch-only VLANs"
+msgstr "STP：スイッチ専用 VLAN では非対応"
+
+#: www/luci-static/resources/platform/common.js:78
+msgid "Forwarding: CPU (STP state not synchronized)"
+msgstr "転送：CPU（STP 状態未同期）"
+
+#: www/luci-static/resources/platform/common.js:78
+msgid "Forwarding: CPU (RSTP)"
+msgstr "転送：CPU（RSTP）"
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "STP: port blocking"
+msgstr "STP：ポートブロッキング"
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "Forwarding: CPU (SQM shaping)"
+msgstr "転送：CPU（SQM シェーピング）"
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "Shaping: NPU (SQM)"
+msgstr "シェーピング：NPU（SQM）"
+
+#: www/luci-static/resources/platform/common.js:80
+msgid "Hardware shaping: not applied (NPU shaping on the port)"
+msgstr "ハードウェアシェーピング：未適用（ポートは NPU シェーピング）"
+
+#: www/luci-static/resources/platform/common.js:80
+msgid "Forwarding: CPU (Linux bond member)"
+msgstr "転送：CPU（Linux ボンドのメンバーポート）"
+
+#: www/luci-static/resources/platform/common.js:81
+msgid "Switch VLAN member: not in router bridge"
+msgstr "スイッチ VLAN メンバー：ルーターブリッジ外"
+
+#: www/luci-static/resources/platform/common.js:81
+msgid "VLAN ID: conflicts with PVID"
+msgstr "VLAN ID：PVID と競合"
+
+#: www/luci-static/resources/platform/common.js:82
+msgid "Router bridge: ambiguous"
+msgstr "ルーターブリッジ：特定不可"
+
+#: www/luci-static/resources/platform/common.js:82
+msgid "VLAN: fewer than two ports"
+msgstr "VLAN：ポート 2 未満"
+
+#: www/luci-static/resources/platform/common.js:83
+msgid "Status: pending apply"
+msgstr "状態：適用待ち"
+
+#: www/luci-static/resources/platform/common.js:83
+msgid "Status: removed"
+msgstr "状態：削除済み"
+
+#: www/luci-static/resources/platform/common.js:89
+#, javascript-format
+msgid "%s %s/%s, handle %s (%s)"
+msgstr "%s %s/%s、ハンドル %s（%s）"
+
+#: www/luci-static/resources/platform/common.js:93
+msgid "Switch ASIC forwarding: off (firewall rules match the bridged traffic of member ports)"
+msgstr "スイッチASIC 転送：オフ（ファイアウォールルールがメンバーポートのブリッジ通信に一致）"
+
+#: www/luci-static/resources/platform/common.js:94
+msgid "Switch ASIC forwarding: off (bridge firewall check in progress)"
+msgstr "スイッチASIC 転送：オフ（ブリッジのファイアウォール判定を更新中）"
+
+#: www/luci-static/resources/platform/common.js:95
+msgid "Switch ASIC forwarding: off (bridge firewall check unavailable)"
+msgstr "スイッチASIC 転送：オフ（ブリッジのファイアウォール判定を取得できません）"
+
+#: www/luci-static/resources/platform/common.js:96
+#, javascript-format
+msgid "Switch ASIC forwarding: off (firewall rule %s may act on bridged traffic)"
+msgstr "スイッチASIC 転送：オフ（ファイアウォールルール %s がブリッジ通信に作用する可能性）"
+
+#: www/luci-static/resources/platform/common.js:102
+msgid "Unrecognized reason"
+msgstr "未識別の理由"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Root"
+msgstr "ルート"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Designated"
+msgstr "指定"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Alternate"
+msgstr "代替"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Backup"
+msgstr "バックアップ"
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Blocking"
+msgstr "ブロッキング"
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Listening"
+msgstr "リスニング"
+
+#: www/luci-static/resources/platform/common.js:107
+msgctxt "STP port state"
+msgid "Learning"
+msgstr "ラーニング"
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Forwarding"
+msgstr "フォワーディング"
+
+#: www/luci-static/resources/platform/common.js:107 www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/system/fancontrol.js:82
+msgid "Disabled"
+msgstr "無効"
+
+#: www/luci-static/resources/platform/common.js:108
+msgid "Dynamic"
+msgstr "動的"
+
+#: www/luci-static/resources/platform/common.js:108 www/luci-static/resources/view/network/switchctl.js:642
+msgid "Static"
+msgstr "静的"
+
+#: www/luci-static/resources/platform/common.js:108
+msgctxt "MAC entry type"
+msgid "Local"
+msgstr "ローカル"
+
+#: www/luci-static/resources/platform/common.js:108 www/luci-static/resources/view/network/switchctl.js:702
+msgid "Multicast"
+msgstr "マルチキャスト"
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "Kernel"
+msgstr "カーネル"
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/network/switchctl.js:571
+msgid "Router"
+msgstr "ルーター"
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/network/switchctl.js:182 src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:3
+msgid "Switch"
+msgstr "スイッチ"
+
+#: www/luci-static/resources/platform/common.js:110
+msgid "Steered"
+msgstr "振り分け済み"
+
+#: www/luci-static/resources/platform/common.js:110
+msgid "Partly steered"
+msgstr "一部振り分け"
+
+#: www/luci-static/resources/platform/common.js:110 www/luci-static/resources/view/network/turboacc.js:144
+msgid "RSS"
+msgstr "RSS"
+
+#: www/luci-static/resources/platform/common.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:63 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:75 package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:24
+msgid "PPPoE passthrough"
+msgstr "PPPoE パススルー"
+
+#: www/luci-static/resources/platform/common.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:154 package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:15
+msgid "IPv4 passthrough"
+msgstr "IPv4 パススルー"
+
+#: www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/network/switchctl.js:567
+msgid "Normal"
+msgstr "標準"
+
+#: www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/network/switchctl.js:733
+msgid "Not connected"
+msgstr "未接続"
+
+#: www/luci-static/resources/platform/common.js:168
+msgid "Fault"
+msgstr "障害"
+
+#: www/luci-static/resources/platform/common.js:168
+msgid "Starting"
+msgstr "起動中"
+
+#: www/luci-static/resources/platform/common.js:168 www/luci-static/resources/view/network/switchctl.js:368 www/luci-static/resources/view/network/switchctl.js:567 www/luci-static/resources/view/status/syslog_persistent.js:58 www/luci-static/resources/view/system/fancontrol.js:87
+msgid "Warning"
+msgstr "警告"
+
+#: www/luci-static/resources/platform/common.js:192
+msgid "No entries"
+msgstr "エントリーなし"
+
+#: www/luci-static/resources/platform/common.js:204
+msgid "Collecting data..."
+msgstr "データを収集中..."
+
+#: www/luci-static/resources/platform/common.js:206
+msgid "Status retrieval failed"
+msgstr "状態取得失敗"
+
+#: www/luci-static/resources/platform/common.js:223 www/luci-static/resources/preload/switch-conflicts.js:80
+msgid "Cancel"
+msgstr "キャンセル"
+
+#: www/luci-static/resources/platform/common.js:249
+#, javascript-format
+msgid "Changed ports: %s"
+msgstr "影響するポート：%s"
+
+#: www/luci-static/resources/platform/common.js:250
+msgid "Now"
+msgstr "現在"
+
+#: www/luci-static/resources/platform/common.js:250
+msgid "After"
+msgstr "適用後"
+
+#: www/luci-static/resources/platform/common.js:250 www/luci-static/resources/platform/common.js:256 www/luci-static/resources/view/network/switchctl.js:773 www/luci-static/resources/view/network/switchctl.js:774 www/luci-static/resources/view/network/switchctl.js:775
+msgid "Reason"
+msgstr "理由"
+
+#: www/luci-static/resources/platform/common.js:252
+msgid "Forwarding paths: unchanged"
+msgstr "転送経路：変更なし"
+
+#: www/luci-static/resources/platform/common.js:256 www/luci-static/resources/platform/common.js:258 www/luci-static/resources/view/network/switchctl.js:204 www/luci-static/resources/view/network/switchctl.js:557 www/luci-static/resources/view/network/switchctl.js:582 www/luci-static/resources/view/network/switchctl.js:587 www/luci-static/resources/view/network/switchctl.js:752 www/luci-static/resources/view/network/switchctl.js:773 www/luci-static/resources/view/network/turboacc.js:213 www/luci-static/resources/view/system/poe.js:41
+msgid "Port"
+msgstr "ポート"
+
+#: www/luci-static/resources/platform/common.js:258 www/luci-static/resources/view/network/switchctl.js:557
+msgid "Conflict"
+msgstr "競合"
+
+#: www/luci-static/resources/platform/common.js:259
+msgid "Configuration invalid"
+msgstr "設定が無効"
+
+#: www/luci-static/resources/platform/common.js:259
+msgid "Close"
+msgstr "閉じる"
+
+#: www/luci-static/resources/platform/common.js:260
+msgid "Change preview"
+msgstr "変更プレビュー"
+
+#: www/luci-static/resources/platform/common.js:260
+msgid "Apply"
+msgstr "適用"
+
+#: www/luci-static/resources/platform/common.js:263
+msgid "Management connection affected"
+msgstr "管理接続に影響"
+
+#: www/luci-static/resources/platform/common.js:263
+#, javascript-format
+msgid "Management port/VLAN: %s"
+msgstr "管理ポート/VLAN：%s"
+
+#: www/luci-static/resources/platform/common.js:264
+msgid "Changes are rolled back automatically if the connection is lost."
+msgstr "接続が切断された場合、変更は自動的に元に戻ります。"
+
+#: www/luci-static/resources/platform/common.js:264
+msgid "Confirm"
+msgstr "確認"
+
+#: www/luci-static/resources/platform/common.js:280
+#, javascript-format
+msgid "Board model: not identified (%s)"
+msgstr "機種：識別不可（%s）"
+
+#: www/luci-static/resources/platform/vlan.js:29
+#, javascript-format
+msgid "Bridge %s not found"
+msgstr "ブリッジ %s なし"
+
+#: www/luci-static/resources/platform/vlan.js:65
+#, javascript-format
+msgid "Bridge %s already exists"
+msgstr "ブリッジ %s は既に存在"
+
+#: www/luci-static/resources/platform/vlan.js:78 www/luci-static/resources/view/network/switchctl.js:499
+#, javascript-format
+msgid "Device %s in use by interface %s"
+msgstr "デバイス %s はインターフェース %s で使用中"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:75
+msgid "Switch VLAN conflicts"
+msgstr "スイッチ VLAN の競合"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:76
+msgid "The pending network changes conflict with switch VLANs:"
+msgstr "適用待ちのネットワーク変更はスイッチ VLAN と競合します："
+
+#: www/luci-static/resources/preload/switch-conflicts.js:78 www/luci-static/resources/preload/switch-conflicts.js:134
+msgid "See Network → Switch → VLAN for details."
+msgstr "詳細は「ネットワーク → スイッチ → VLAN」を参照してください。"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:81
+msgid "Apply anyway"
+msgstr "このまま適用"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:134
+msgid "This change conflicts with switch VLANs:"
+msgstr "この変更はスイッチ VLAN と競合します："
+
+#: www/luci-static/resources/view/network/switchctl.js:22 www/luci-static/resources/view/system/fancontrol.js:138
+msgid "Default"
+msgstr "既定"
+
+#: www/luci-static/resources/view/network/switchctl.js:32 www/luci-static/resources/view/network/switchctl.js:323 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:374
+msgid "On"
+msgstr "オン"
+
+#: www/luci-static/resources/view/network/switchctl.js:32 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:374 www/luci-static/resources/view/network/switchctl.js:410 www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/turboacc.js:104 www/luci-static/resources/view/network/turboacc.js:119
+msgid "Off"
+msgstr "オフ"
+
+#: www/luci-static/resources/view/network/switchctl.js:32
+#, javascript-format
+msgid "Default (%s)"
+msgstr "既定（%s）"
+
+#: www/luci-static/resources/view/network/switchctl.js:82
+msgid "Front panel"
+msgstr "前面パネル"
+
+#: www/luci-static/resources/view/network/switchctl.js:227 www/luci-static/resources/view/network/switchctl.js:286 www/luci-static/resources/view/network/switchctl.js:733
+msgid "Connected"
+msgstr "接続済み"
+
+#: www/luci-static/resources/view/network/switchctl.js:232
+msgid "EEPROM checksum error"
+msgstr "EEPROM チェックサムエラー"
+
+#: www/luci-static/resources/view/network/switchctl.js:233
+msgid "Unrecognized EEPROM"
+msgstr "認識できない EEPROM"
+
+#: www/luci-static/resources/view/network/switchctl.js:233
+msgid "100M modules are not supported"
+msgstr "100M モジュール非対応"
+
+#: www/luci-static/resources/view/network/switchctl.js:234
+msgid "Unsupported module"
+msgstr "サポート対象外のモジュール"
+
+#: www/luci-static/resources/view/network/switchctl.js:238
+msgid "No module"
+msgstr "モジュールなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:239
+msgid "Unknown module"
+msgstr "不明なモジュール"
+
+#: www/luci-static/resources/view/network/switchctl.js:252
+#, javascript-format
+msgid "Experimental: %s"
+msgstr "実験的：%s"
+
+#: www/luci-static/resources/view/network/switchctl.js:285 www/luci-static/resources/view/network/switchctl.js:677
+msgid "None"
+msgstr "なし"
+
+#: www/luci-static/resources/view/network/switchctl.js:286
+msgid "Cable"
+msgstr "ケーブル"
+
+#: www/luci-static/resources/view/network/switchctl.js:286
+msgid "Not detected"
+msgstr "未検出"
+
+#: www/luci-static/resources/view/network/switchctl.js:287
+msgid "Parameters"
+msgstr "パラメーター"
+
+#: www/luci-static/resources/view/network/switchctl.js:288
+msgid "Flow control"
+msgstr "フロー制御"
+
+#: www/luci-static/resources/view/network/switchctl.js:288
+msgid "Control lines"
+msgstr "制御線"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:328 www/luci-static/resources/view/network/switchctl.js:752
+msgid "Description"
+msgstr "説明"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:331 www/luci-static/resources/view/network/switchctl.js:752
+msgid "Link"
+msgstr "リンク"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:752
+msgid "L2 forwarding"
+msgstr "L2 転送"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:752
+msgid "L3 forwarding"
+msgstr "L3 転送"
+
+#: www/luci-static/resources/view/network/switchctl.js:299
+msgid "Errors"
+msgstr "エラー"
+
+#: www/luci-static/resources/view/network/switchctl.js:299
+msgid "Drops"
+msgstr "破棄"
+
+#: www/luci-static/resources/view/network/switchctl.js:300
+msgid "STP"
+msgstr "STP"
+
+#: www/luci-static/resources/view/network/switchctl.js:300
+msgid "Module"
+msgstr "モジュール"
+
+#: www/luci-static/resources/view/network/switchctl.js:313
+msgid "Overview"
+msgstr "概要"
+
+#: www/luci-static/resources/view/network/switchctl.js:313 www/luci-static/resources/view/network/switchctl.js:325 www/luci-static/resources/view/network/switchctl.js:411 www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:625 www/luci-static/resources/view/network/switchctl.js:753 www/luci-static/resources/view/system/poe.js:27
+msgid "Ports"
+msgstr "ポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:313 www/luci-static/resources/view/network/turboacc.js:263
+msgid "Interfaces"
+msgstr "インターフェース"
+
+#: www/luci-static/resources/view/network/switchctl.js:317
+msgid "Switch control"
+msgstr "スイッチ制御"
+
+#: www/luci-static/resources/view/network/switchctl.js:318 www/luci-static/resources/view/network/switchctl.js:327 www/luci-static/resources/view/network/switchctl.js:420 www/luci-static/resources/view/network/switchctl.js:658 www/luci-static/resources/view/system/fancontrol.js:134
+msgid "General settings"
+msgstr "一般設定"
+
+#: www/luci-static/resources/view/network/switchctl.js:319 www/luci-static/resources/view/network/switchctl.js:330 www/luci-static/resources/view/network/switchctl.js:638 www/luci-static/resources/view/network/switchctl.js:642
+msgid "Enable"
+msgstr "有効化"
+
+#: www/luci-static/resources/view/network/switchctl.js:320
+msgid "Configuration mode"
+msgstr "設定モード"
+
+#: www/luci-static/resources/view/network/switchctl.js:320 www/luci-static/resources/view/network/switchctl.js:349 www/luci-static/resources/view/network/switchctl.js:353 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:364 www/luci-static/resources/view/network/switchctl.js:374
+msgid "Automatic"
+msgstr "自動"
+
+#: www/luci-static/resources/view/network/switchctl.js:320 www/luci-static/resources/view/network/switchctl.js:364
+msgid "Manual"
+msgstr "手動"
+
+#: www/luci-static/resources/view/network/switchctl.js:321
+msgid "Automatic mode follows the bridges and VLANs in Network → Interfaces."
+msgstr "自動モードでは「ネットワーク → インターフェース」のブリッジと VLAN から設定を生成します。"
+
+#: www/luci-static/resources/view/network/switchctl.js:322 www/luci-static/resources/view/network/switchctl.js:323 www/luci-static/resources/view/network/switchctl.js:519
+msgid "Hardware forwarding"
+msgstr "ハードウェア転送"
+
+#: www/luci-static/resources/view/network/switchctl.js:324
+msgid "Unmanaged ports"
+msgstr "管理対象外ポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:326 www/luci-static/resources/view/network/switchctl.js:601 www/luci-static/resources/view/network/switchctl.js:676 www/luci-static/resources/view/network/switchctl.js:687 www/luci-static/resources/view/system/poe.js:30
+#, javascript-format
+msgid "Port %s"
+msgstr "ポート %s"
+
+#: www/luci-static/resources/view/network/switchctl.js:329
+msgid "Up to 64 bytes, no control characters"
+msgstr "64 バイト以内で、制御文字は使用できません"
+
+#: www/luci-static/resources/view/network/switchctl.js:349
+msgid "Interface mode"
+msgstr "インターフェースモード"
+
+#: www/luci-static/resources/view/network/switchctl.js:353
+msgid "Speed"
+msgstr "速度"
+
+#: www/luci-static/resources/view/network/switchctl.js:355
+msgid "Auto-negotiation"
+msgstr "オートネゴシエーション"
+
+#: www/luci-static/resources/view/network/switchctl.js:357
+msgid "2.5 Gbit/s unavailable"
+msgstr "2.5 Gbit/s 使用不可"
+
+#: www/luci-static/resources/view/network/switchctl.js:357
+msgid "Module not supported by this port"
+msgstr "このポートでは使用できないモジュール"
+
+#: www/luci-static/resources/view/network/switchctl.js:358
+msgid "Link speed differs from the setting"
+msgstr "リンク速度が設定と異なる"
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+#, javascript-format
+msgid "%s, auto-negotiation on"
+msgstr "%s、オートネゴシエーション オン"
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+#, javascript-format
+msgid "%s, auto-negotiation off"
+msgstr "%s、オートネゴシエーション オフ"
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+msgid "No link"
+msgstr "リンクなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:364
+msgid "Network device settings"
+msgstr "ネットワークデバイス設定"
+
+#: www/luci-static/resources/view/network/switchctl.js:368
+msgid "Current link"
+msgstr "現在のリンク"
+
+#: www/luci-static/resources/view/network/switchctl.js:368
+msgctxt "Speed source"
+msgid "Source"
+msgstr "設定元"
+
+#: www/luci-static/resources/view/network/switchctl.js:374
+msgid "Laser when port disabled"
+msgstr "ポート無効時のレーザー"
+
+#: www/luci-static/resources/view/network/switchctl.js:378
+msgid "All ports"
+msgstr "全ポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:378
+#, javascript-format
+msgid "LEDs flash for %d s"
+msgstr "LED を %d 秒間点滅します"
+
+#: www/luci-static/resources/view/network/switchctl.js:382 www/luci-static/resources/view/network/switchctl.js:398
+msgid "LED"
+msgstr "LED"
+
+#: www/luci-static/resources/view/network/switchctl.js:383
+msgid "Locate"
+msgstr "ロケート"
+
+#: www/luci-static/resources/view/network/switchctl.js:397
+#, javascript-format
+msgid "Expecting: %s"
+msgstr "%s である必要があります"
+
+#: www/luci-static/resources/view/network/switchctl.js:399 www/luci-static/resources/view/network/switchctl.js:400
+msgid "Status LED"
+msgstr "ステータス LED"
+
+#: www/luci-static/resources/view/network/switchctl.js:403
+msgid "Locate all ports"
+msgstr "全ポートをロケート"
+
+#: www/luci-static/resources/view/network/switchctl.js:404 www/luci-static/resources/view/network/switchctl.js:767
+msgid "Clear fault"
+msgstr "障害をクリア"
+
+#: www/luci-static/resources/view/network/switchctl.js:406 www/luci-static/resources/view/network/switchctl.js:407
+msgid "Night mode"
+msgstr "夜間モード"
+
+#: www/luci-static/resources/view/network/switchctl.js:408
+msgid "Start time"
+msgstr "開始時刻"
+
+#: www/luci-static/resources/view/network/switchctl.js:409
+msgid "End time"
+msgstr "終了時刻"
+
+#: www/luci-static/resources/view/network/switchctl.js:410
+msgid "Status LED at night"
+msgstr "夜間のステータス LED"
+
+#: www/luci-static/resources/view/network/switchctl.js:410
+msgid "Faults only"
+msgstr "障害のみ"
+
+#: www/luci-static/resources/view/network/switchctl.js:417
+msgid "Switch VLANs"
+msgstr "スイッチ VLAN"
+
+#: www/luci-static/resources/view/network/switchctl.js:419
+msgid "New VLAN"
+msgstr "新規 VLAN"
+
+#: www/luci-static/resources/view/network/switchctl.js:443 www/luci-static/resources/view/network/switchctl.js:581
+msgid "VLAN ID"
+msgstr "VLAN ID"
+
+#: www/luci-static/resources/view/network/switchctl.js:445
+msgid "VLAN ID already in use"
+msgstr "VLAN ID は使用中"
+
+#: www/luci-static/resources/view/network/switchctl.js:473
+#, javascript-format
+msgid "Port %s: both untagged and tagged"
+msgstr "ポート %s：タグなしとタグ付きの重複"
+
+#: www/luci-static/resources/view/network/switchctl.js:476
+#, javascript-format
+msgid "Port %s: PVID already set by another VLAN"
+msgstr "ポート %s：PVID は他の VLAN で設定済み"
+
+#: www/luci-static/resources/view/network/switchctl.js:485
+#, javascript-format
+msgctxt "passthrough"
+msgid "Port %s: in use by %s"
+msgstr "ポート %s：%sで使用中"
+
+#: www/luci-static/resources/view/network/switchctl.js:486
+#, javascript-format
+msgid "Port %s: in use by %s"
+msgstr "ポート %s：%s で使用中"
+
+#: www/luci-static/resources/view/network/switchctl.js:494
+msgid "Untagged ports"
+msgstr "タグなしポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:495
+msgid "Tagged ports"
+msgstr "タグ付きポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:496
+msgid "Local"
+msgstr "ローカル"
+
+#: www/luci-static/resources/view/network/switchctl.js:507 www/luci-static/resources/view/network/switchctl.js:563
+msgid "Locked"
+msgstr "ロック"
+
+#: www/luci-static/resources/view/network/switchctl.js:508
+msgid "Available for switch-only VLANs (Local off). Router configuration cannot use the ports or VLAN ID of a locked VLAN. On a conflict, the router side is not applied to the switch chip."
+msgstr "スイッチ専用 VLAN（ローカル無効）でのみ使用できます。ルーター設定はロックされた VLAN のポートと VLAN ID を使用できず、競合した場合、ルーター側はスイッチチップに適用されません。"
+
+#: www/luci-static/resources/view/network/switchctl.js:516 www/luci-static/resources/view/network/switchctl.js:624
+msgid "Bridge"
+msgstr "ブリッジ"
+
+#: www/luci-static/resources/view/network/switchctl.js:520 www/luci-static/resources/view/network/turboacc.js:173 www/luci-static/resources/view/network/turboacc.js:263 www/luci-static/resources/view/system/fancontrol.js:297 www/luci-static/resources/view/system/poe.js:48 www/luci-static/resources/view/system/poe.js:104
+msgid "Status"
+msgstr "状態"
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/turboacc.js:188
+msgid "Device"
+msgstr "デバイス"
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:753 www/luci-static/resources/view/network/turboacc.js:106 www/luci-static/resources/view/network/turboacc.js:188
+msgid "Interface"
+msgstr "インターフェース"
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:568
+msgid "Forwarding path"
+msgstr "転送経路"
+
+#: www/luci-static/resources/view/network/switchctl.js:548
+msgid "No router device on front ports"
+msgstr "前面ポートにルーターデバイスなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:551
+msgid "Router configuration kept, switch VLAN not applied"
+msgstr "ルーター設定を優先し、スイッチ VLAN は未適用"
+
+#: www/luci-static/resources/view/network/switchctl.js:552
+msgid "Locked switch VLAN kept, router side not applied in the switch chip"
+msgstr "ロックされたスイッチ VLAN を優先し、ルーター側はスイッチチップに未適用"
+
+#: www/luci-static/resources/view/network/switchctl.js:553
+msgid "Locked switch VLAN kept, router VLAN not applied in the switch chip"
+msgstr "ロックされたスイッチ VLAN を優先し、ルーター VLAN はスイッチチップに未適用"
+
+#: www/luci-static/resources/view/network/switchctl.js:554
+msgid "Router configuration kept, port removed from the switch VLAN"
+msgstr "ルーター設定を優先し、ポートをスイッチ VLAN から除外"
+
+#: www/luci-static/resources/view/network/switchctl.js:555
+msgid "Router configuration kept, switch VLAN left with one port"
+msgstr "ルーター設定を優先し、スイッチ VLAN は 1 ポートで維持"
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgid "Conflicts"
+msgstr "競合"
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgctxt "Conflict source"
+msgid "Source"
+msgstr "競合元"
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgid "Result"
+msgstr "結果"
+
+#: www/luci-static/resources/view/network/switchctl.js:558
+msgid "Not enforced (manual mode)"
+msgstr "未適用（手動モード）"
+
+#: www/luci-static/resources/view/network/switchctl.js:559
+msgid "Router configuration kept"
+msgstr "ルーター設定を優先"
+
+#: www/luci-static/resources/view/network/switchctl.js:559
+msgid "No router bridge"
+msgstr "ルーターブリッジなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:565
+#, javascript-format
+msgid "Bridge %s is not part of any network"
+msgstr "ブリッジ %s はどのネットワークにも属していません"
+
+#: www/luci-static/resources/view/network/switchctl.js:566
+msgid "Not applied"
+msgstr "未適用"
+
+#: www/luci-static/resources/view/network/switchctl.js:571
+msgid "VLAN"
+msgstr "VLAN"
+
+#: www/luci-static/resources/view/network/switchctl.js:571
+msgid "Network → Interfaces"
+msgstr "ネットワーク → インターフェース"
+
+#: www/luci-static/resources/view/network/switchctl.js:574
+msgid "MAC address aging"
+msgstr "MAC アドレスエージング"
+
+#: www/luci-static/resources/view/network/switchctl.js:575
+msgid "Aging time (s)"
+msgstr "エージング時間 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:576
+msgid "4–956 s, 300 s by default."
+msgstr "範囲は 4–956 秒、既定値は 300 秒です。"
+
+#: www/luci-static/resources/view/network/switchctl.js:577
+msgid "Effective aging time (s)"
+msgstr "実効エージング時間 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:578
+msgid "Static MAC addresses"
+msgstr "静的 MAC アドレス"
+
+#: www/luci-static/resources/view/network/switchctl.js:579
+msgid "New static MAC address"
+msgstr "新規静的 MAC アドレス"
+
+#: www/luci-static/resources/view/network/switchctl.js:580 www/luci-static/resources/view/network/switchctl.js:587
+msgid "MAC address"
+msgstr "MAC アドレス"
+
+#: www/luci-static/resources/view/network/switchctl.js:584
+msgid "Filter"
+msgstr "フィルター"
+
+#: www/luci-static/resources/view/network/switchctl.js:587
+msgid "Type"
+msgstr "タイプ"
+
+#: www/luci-static/resources/view/network/switchctl.js:587
+msgid "Age (s)"
+msgstr "経過時間 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:591
+msgid "No matching entry"
+msgstr "該当エントリーなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:591
+msgid "No learned address"
+msgstr "学習済みアドレスなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:595
+msgid "MAC address table"
+msgstr "MAC アドレステーブル"
+
+#: www/luci-static/resources/view/network/switchctl.js:595
+msgid "Learned MAC addresses"
+msgstr "学習済み MAC アドレス"
+
+#: www/luci-static/resources/view/network/switchctl.js:596
+msgid "Refresh"
+msgstr "更新"
+
+#: www/luci-static/resources/view/network/switchctl.js:600 www/luci-static/resources/view/network/switchctl.js:699
+msgid "Port protection"
+msgstr "ポート保護"
+
+#: www/luci-static/resources/view/network/switchctl.js:602 www/luci-static/resources/view/network/switchctl.js:603
+msgid "Port isolation"
+msgstr "ポート分離"
+
+#: www/luci-static/resources/view/network/switchctl.js:604
+msgid "Storm control"
+msgstr "ストーム制御"
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Broadcast (kbit/s)"
+msgstr "ブロードキャスト (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Multicast (kbit/s)"
+msgstr "マルチキャスト (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Unknown unicast (kbit/s)"
+msgstr "未知ユニキャスト (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:607
+msgid "Range 64–2500000 kbit/s. Leave empty for no limit."
+msgstr "範囲は 64–2500000 kbit/s です。空欄の場合は制限しません。"
+
+#: www/luci-static/resources/view/network/switchctl.js:610
+msgid "BPDU filter"
+msgstr "BPDU フィルター"
+
+#: www/luci-static/resources/view/network/switchctl.js:615 www/luci-static/resources/view/network/switchctl.js:700
+msgid "Spanning tree"
+msgstr "スパニングツリー"
+
+#: www/luci-static/resources/view/network/switchctl.js:616
+msgid "Hardware forwarding with STP"
+msgstr "STP 使用時のハードウェア転送"
+
+#: www/luci-static/resources/view/network/switchctl.js:617
+msgid "Hardware forwarding with RSTP"
+msgstr "RSTP 使用時のハードウェア転送"
+
+#: www/luci-static/resources/view/network/switchctl.js:620
+msgid "Bridges"
+msgstr "ブリッジ"
+
+#: www/luci-static/resources/view/network/switchctl.js:623
+#, javascript-format
+msgid "Bridge %s"
+msgstr "ブリッジ %s"
+
+#: www/luci-static/resources/view/network/switchctl.js:627
+msgid "Bridge priority"
+msgstr "ブリッジ優先度"
+
+#: www/luci-static/resources/view/network/switchctl.js:628
+msgid "Forward delay (s)"
+msgstr "転送遅延 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:629
+msgid "Hello time (s)"
+msgstr "Hello 時間 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:630
+msgid "Max age (s)"
+msgstr "最大エージ (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:631
+msgid "Port states"
+msgstr "ポート状態"
+
+#: www/luci-static/resources/view/network/switchctl.js:635 www/luci-static/resources/view/network/switchctl.js:636
+msgid "Port mirroring"
+msgstr "ポートミラーリング"
+
+#: www/luci-static/resources/view/network/switchctl.js:638
+msgid "Observing port"
+msgstr "モニターポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:639
+msgid "Mirrored ports (ingress)"
+msgstr "ミラー対象ポート（受信）"
+
+#: www/luci-static/resources/view/network/switchctl.js:639
+msgid "Mirrored ports (egress)"
+msgstr "ミラー対象ポート（送信）"
+
+#: www/luci-static/resources/view/network/switchctl.js:640
+msgid "Link aggregation"
+msgstr "リンクアグリゲーション"
+
+#: www/luci-static/resources/view/network/switchctl.js:641
+#, javascript-format
+msgid "Aggregation group %s"
+msgstr "アグリゲーショングループ %s"
+
+#: www/luci-static/resources/view/network/switchctl.js:642 www/luci-static/resources/view/network/turboacc.js:101 www/luci-static/resources/view/system/fancontrol.js:137
+msgid "Mode"
+msgstr "モード"
+
+#: www/luci-static/resources/view/network/switchctl.js:643
+msgid "Member ports"
+msgstr "メンバーポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:644
+msgid "Trunk ID"
+msgstr "トランク ID"
+
+#: www/luci-static/resources/view/network/switchctl.js:644
+msgid "Range 0–15."
+msgstr "範囲は 0–15 です。"
+
+#: www/luci-static/resources/view/network/switchctl.js:645
+msgid "Bond device"
+msgstr "ボンドデバイス"
+
+#: www/luci-static/resources/view/network/switchctl.js:650 www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/switchctl.js:659
+msgid "IGMP/MLD snooping"
+msgstr "IGMP/MLD スヌーピング"
+
+#: www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/switchctl.js:661 www/luci-static/resources/view/network/switchctl.js:664
+msgid "Querier"
+msgstr "クエリアー"
+
+#: www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Unknown multicast"
+msgstr "未知マルチキャスト"
+
+#: www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Router ports only"
+msgstr "ルーターポートのみ"
+
+#: www/luci-static/resources/view/network/switchctl.js:653
+msgid "Snooping per VLAN"
+msgstr "VLAN ごとのスヌーピング"
+
+#: www/luci-static/resources/view/network/switchctl.js:662
+msgid "Fast leave"
+msgstr "高速脱退"
+
+#: www/luci-static/resources/view/network/switchctl.js:665
+msgid "IGMP version"
+msgstr "IGMP バージョン"
+
+#: www/luci-static/resources/view/network/switchctl.js:666
+msgid "MLD version"
+msgstr "MLD バージョン"
+
+#: www/luci-static/resources/view/network/switchctl.js:667
+msgid "Query interval (s)"
+msgstr "クエリ間隔 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:668
+msgid "IGMP querier address"
+msgstr "IGMP クエリアーアドレス"
+
+#: www/luci-static/resources/view/network/switchctl.js:669
+msgid "MLD querier address"
+msgstr "MLD クエリアーアドレス"
+
+#: www/luci-static/resources/view/network/switchctl.js:670
+msgid "Router ports"
+msgstr "ルーターポート"
+
+#: www/luci-static/resources/view/network/switchctl.js:675 www/luci-static/resources/view/network/switchctl.js:703
+msgid "QoS"
+msgstr "QoS"
+
+#: www/luci-static/resources/view/network/switchctl.js:677
+msgid "Trust mode"
+msgstr "トラストモード"
+
+#: www/luci-static/resources/view/network/switchctl.js:678
+msgid "Priority source"
+msgstr "優先度ソース"
+
+#: www/luci-static/resources/view/network/switchctl.js:679
+msgid "Default priority"
+msgstr "既定の優先度"
+
+#: www/luci-static/resources/view/network/switchctl.js:679
+msgid "Range 0–7."
+msgstr "範囲は 0–7 です。"
+
+#: www/luci-static/resources/view/network/switchctl.js:680
+msgid "PCP-to-queue mapping"
+msgstr "PCP→キューマッピング"
+
+#: www/luci-static/resources/view/network/switchctl.js:681 www/luci-static/resources/view/network/switchctl.js:682
+msgid "Enter as PCP:queue, both 0–7."
+msgstr "PCP:キューの形式で入力します（いずれも 0–7）。"
+
+#: www/luci-static/resources/view/network/switchctl.js:683
+msgid "Scheduling"
+msgstr "スケジューリング"
+
+#: www/luci-static/resources/view/network/switchctl.js:686
+msgid "Rate limiting"
+msgstr "レート制限"
+
+#: www/luci-static/resources/view/network/switchctl.js:686
+msgid "In kbit/s. Leave empty for no limit. NPU ports can limit egress only."
+msgstr "単位は kbit/s です。空欄の場合は制限しません。NPU ポートは送信のみ制限できます。"
+
+#: www/luci-static/resources/view/network/switchctl.js:688
+msgid "Egress rate (kbit/s)"
+msgstr "送信レート (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:692
+#, javascript-format
+msgid "Range %d–10000000"
+msgstr "%d–10000000 の範囲で指定してください"
+
+#: www/luci-static/resources/view/network/switchctl.js:694
+msgid "Rate counting"
+msgstr "レート計測レイヤー"
+
+#: www/luci-static/resources/view/network/switchctl.js:695
+msgid "Ingress rate (kbit/s)"
+msgstr "受信レート (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:696
+msgid "Ingress burst (bytes)"
+msgstr "受信バースト (byte)"
+
+#: www/luci-static/resources/view/network/switchctl.js:701
+msgid "Mirroring and aggregation"
+msgstr "ミラーリング・アグリゲーション"
+
+#: www/luci-static/resources/view/network/switchctl.js:724
+msgid "Unassigned"
+msgstr "未割り当て"
+
+#: www/luci-static/resources/view/network/switchctl.js:752
+msgid "Assigned to"
+msgstr "所属ネットワーク"
+
+#: www/luci-static/resources/view/network/switchctl.js:755 www/luci-static/resources/view/network/turboacc.js:192
+msgid "No interface on front ports"
+msgstr "前面ポートにインターフェースなし"
+
+#: www/luci-static/resources/view/network/switchctl.js:767
+msgid "Status LED: fault"
+msgstr "ステータス LED：障害"
+
+#: www/luci-static/resources/view/network/switchctl.js:768
+#, javascript-format
+msgid "NPU fast path: restarted after failure (%s)"
+msgstr "NPU ファストパス：障害後に再起動（%s）"
+
+#: www/luci-static/resources/view/network/switchctl.js:769
+#, javascript-format
+msgid "Switch configuration error: %s"
+msgstr "スイッチ設定エラー：%s"
+
+#: www/luci-static/resources/view/network/switchctl.js:773
+msgid "QoS not applied"
+msgstr "未適用の QoS"
+
+#: www/luci-static/resources/view/network/switchctl.js:773
+msgid "Setting"
+msgstr "設定"
+
+#: www/luci-static/resources/view/network/switchctl.js:774
+msgid "Aggregation status"
+msgstr "リンクアグリゲーション状態"
+
+#: www/luci-static/resources/view/network/switchctl.js:774
+msgid "Group"
+msgstr "グループ"
+
+#: www/luci-static/resources/view/network/switchctl.js:774 www/luci-static/resources/view/network/switchctl.js:775
+msgctxt "Forwarding path"
+msgid "Path"
+msgstr "経路"
+
+#: www/luci-static/resources/view/network/switchctl.js:775
+msgid "Snooping status"
+msgstr "スヌーピング状態"
+
+#: www/luci-static/resources/view/network/turboacc.js:54
+msgid "Settings"
+msgstr "設定"
+
+#: www/luci-static/resources/view/network/turboacc.js:62 www/luci-static/resources/view/network/turboacc.js:63 www/luci-static/resources/view/network/turboacc.js:143
+msgid "NPU offload"
+msgstr "NPU オフロード"
+
+#: www/luci-static/resources/view/network/turboacc.js:64
+msgid "Also controls IPsec offload and IPsec tunnel steering. Turning it off rekeys offloaded IPsec tunnels onto the CPU."
+msgstr "IPsec オフロードと IPsec トンネルの振り分けも制御します。無効にすると、オフロード中の IPsec トンネルはすぐに鍵を再交換して CPU 処理に移ります。"
+
+#: www/luci-static/resources/view/network/turboacc.js:65
+msgid "PPPoE and tunnel WAN offload"
+msgstr "PPPoE・トンネル WAN オフロード"
+
+#: www/luci-static/resources/view/network/turboacc.js:65
+msgid "Supports PPPoE, DS-Lite, MAP-E and IPIP6."
+msgstr "PPPoE、DS-Lite、MAP-E、IPIP6 に対応しています。"
+
+#: www/luci-static/resources/view/network/turboacc.js:67
+msgid "WAN interfaces"
+msgstr "WAN インターフェース"
+
+#: www/luci-static/resources/view/network/turboacc.js:68
+msgid "All supported"
+msgstr "対応するすべてのインターフェース"
+
+#: www/luci-static/resources/view/network/turboacc.js:73
+msgid "Invalid interface name"
+msgstr "無効なインターフェース名です"
+
+#: www/luci-static/resources/view/network/turboacc.js:75
+msgid "Bridging"
+msgstr "ブリッジ"
+
+#: www/luci-static/resources/view/network/turboacc.js:76 www/luci-static/resources/view/network/turboacc.js:143
+msgid "Bridge offload"
+msgstr "ブリッジオフロード"
+
+#: www/luci-static/resources/view/network/turboacc.js:77
+msgid "Bridge membership tracking"
+msgstr "ブリッジ所属追従"
+
+#: www/luci-static/resources/view/network/turboacc.js:78
+msgid "Receive queues"
+msgstr "受信キュー"
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Hash mode"
+msgstr "ハッシュモード"
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Queue"
+msgstr "キュー"
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Parser (inner PPPoE header)"
+msgstr "パーサー（PPPoE 内側ヘッダー）"
+
+#: www/luci-static/resources/view/network/turboacc.js:82
+msgid "Port mask"
+msgstr "ポートマスク"
+
+#: www/luci-static/resources/view/network/turboacc.js:83
+#, javascript-format
+msgid "Range 0–%d."
+msgstr "範囲は 0–%d です。"
+
+#: www/luci-static/resources/view/network/turboacc.js:85 www/luci-static/resources/view/network/turboacc.js:144
+msgid "IPsec tunnel steering"
+msgstr "IPsec トンネル振り分け"
+
+#: www/luci-static/resources/view/network/turboacc.js:85
+msgid "Gives each IPsec tunnel its own receive queue."
+msgstr "IPsec トンネルごとに専用の受信キューを割り当てます。"
+
+#: www/luci-static/resources/view/network/turboacc.js:86
+msgid "Rule changes"
+msgstr "ルール変更"
+
+#: www/luci-static/resources/view/network/turboacc.js:87
+msgid "Offloaded flow recheck"
+msgstr "オフロード済みフロー再チェック"
+
+#: www/luci-static/resources/view/network/turboacc.js:87
+msgid "Firewall and ipset changes also apply to offloaded connections."
+msgstr "ファイアウォールと ipset の変更をオフロード済みの接続にも適用します。"
+
+#: www/luci-static/resources/view/network/turboacc.js:88
+msgid "Recheck delay (ms)"
+msgstr "再チェック遅延 (ms)"
+
+#: www/luci-static/resources/view/network/turboacc.js:89
+msgid "0–60000 ms, 200 ms by default."
+msgstr "範囲は 0–60000 ミリ秒、既定値は 200 ミリ秒です。"
+
+#: www/luci-static/resources/view/network/turboacc.js:91
+msgid "Keep DSCP on offloaded flows"
+msgstr "オフロード済みフローの DSCP を保持"
+
+#: www/luci-static/resources/view/network/turboacc.js:92
+msgid "Keeps the DSCP set by mangle rules after IPv4 and IPv6 flows are offloaded. ECN is not changed."
+msgstr "IPv4・IPv6 フローのオフロード後も、mangle ルールで設定した DSCP を保持します。ECN は変更しません。"
+
+#: www/luci-static/resources/view/network/turboacc.js:95 www/luci-static/resources/view/network/turboacc.js:97 www/luci-static/resources/view/network/turboacc.js:145
+msgid "WAN QoS"
+msgstr "WAN QoS"
+
+#: www/luci-static/resources/view/network/turboacc.js:102 www/luci-static/resources/view/network/turboacc.js:196 www/luci-static/resources/view/network/turboacc.js:200
+msgid "Hardware"
+msgstr "ハードウェア"
+
+#: www/luci-static/resources/view/network/turboacc.js:103
+msgid "SQM (not installed)"
+msgstr "SQM（未インストール）"
+
+#: www/luci-static/resources/view/network/turboacc.js:109
+msgid "WAN port"
+msgstr "WAN ポート"
+
+#: www/luci-static/resources/view/network/turboacc.js:112
+msgid "Upload (kbit/s)"
+msgstr "アップロード (kbit/s)"
+
+#: www/luci-static/resources/view/network/turboacc.js:112
+msgid "Range 100–10000000 kbit/s."
+msgstr "範囲は 100–10000000 kbit/s です。"
+
+#: www/luci-static/resources/view/network/turboacc.js:113
+msgid "Download (kbit/s)"
+msgstr "ダウンロード (kbit/s)"
+
+#: www/luci-static/resources/view/network/turboacc.js:114
+msgid "NPU WAN port: download port required."
+msgstr "NPU WAN ポート：ダウンロードポート指定必須。"
+
+#: www/luci-static/resources/view/network/turboacc.js:115
+msgid "Download port"
+msgstr "ダウンロードポート"
+
+#: www/luci-static/resources/view/network/turboacc.js:118
+msgid "Priority queuing"
+msgstr "優先キューイング"
+
+#: www/luci-static/resources/view/network/turboacc.js:124 www/luci-static/resources/view/network/turboacc.js:145
+msgid "FullCone NAT"
+msgstr "フルコーン NAT"
+
+#: www/luci-static/resources/view/network/turboacc.js:125
+msgid "Using FullCone NAT can improve gaming performance effectively"
+msgstr "フルコーン NAT を使用すると、ゲームの通信性能を効果的に改善できます"
+
+#: www/luci-static/resources/view/network/turboacc.js:127
+msgid "Enable FullCone NAT"
+msgstr "フルコーン NAT を有効にする"
+
+#: www/luci-static/resources/view/network/turboacc.js:128
+msgid "Excluded zones"
+msgstr "除外するゾーン"
+
+#: www/luci-static/resources/view/network/turboacc.js:128
+msgid "These zones keep plain masquerading."
+msgstr "これらのゾーンは通常のマスカレードのままです。"
+
+#: www/luci-static/resources/view/network/turboacc.js:143
+msgid "PPPoE and tunnel WANs"
+msgstr "PPPoE・トンネル WAN"
+
+#: www/luci-static/resources/view/network/turboacc.js:144
+msgid "Rule recheck"
+msgstr "ルール再チェック"
+
+#: www/luci-static/resources/view/network/turboacc.js:144
+msgid "NPU fast path"
+msgstr "NPU ファストパス"
+
+#: www/luci-static/resources/view/network/turboacc.js:145
+msgid "Unencrypted IPsec"
+msgstr "IPsec 未暗号化"
+
+#: www/luci-static/resources/view/network/turboacc.js:152
+msgid "kernel module nft_fullcone not loaded, masquerading kept"
+msgstr "カーネルモジュール nft_fullcone が未ロードのため、通常のマスカレードのまま"
+
+#: www/luci-static/resources/view/network/turboacc.js:153
+msgid "nftables without the fullcone statement, masquerading kept"
+msgstr "nftables が fullcone 文に未対応のため、通常のマスカレードのまま"
+
+#: www/luci-static/resources/view/network/turboacc.js:154
+msgid "not applied, reload the firewall"
+msgstr "未適用、ファイアウォールを再読み込みしてください"
+
+#: www/luci-static/resources/view/network/turboacc.js:157
+msgid "No zone with masquerading"
+msgstr "マスカレードが有効なゾーンがありません"
+
+#: www/luci-static/resources/view/network/turboacc.js:163
+msgid "Runtime value differs from configuration"
+msgstr "実行値と設定値が不一致"
+
+#: www/luci-static/resources/view/network/turboacc.js:164
+#, javascript-format
+msgid "%d active"
+msgstr "%d 件有効"
+
+#: www/luci-static/resources/view/network/turboacc.js:171
+#, javascript-format
+msgid "Steered tunnels: %d/%d"
+msgstr "振り分け済みトンネル：%d/%d"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "IPsec tunnels"
+msgstr "IPsec トンネル"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Peer"
+msgstr "ピア"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Decrypt queue"
+msgstr "復号キュー"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Encrypt queue"
+msgstr "暗号化キュー"
+
+#: www/luci-static/resources/view/network/turboacc.js:177
+msgid "Restarted after failure"
+msgstr "障害後に再起動"
+
+#: www/luci-static/resources/view/network/turboacc.js:181
+#, javascript-format
+msgid "%d connections"
+msgstr "%d 接続"
+
+#: www/luci-static/resources/view/network/turboacc.js:183
+#, javascript-format
+msgid "IPsec traffic unencrypted after source NAT: %d connections"
+msgstr "送信元 NAT 後の IPsec 未暗号化通信：%d 接続"
+
+#: www/luci-static/resources/view/network/turboacc.js:184
+msgid "Add a NAT rule with action ACCEPT for the remote IPsec subnet under Firewall - NAT Rules, or add this section to /etc/config/firewall, then reload the firewall."
+msgstr "「ファイアウォール - NAT ルール」で対向 IPsec サブネット宛ての動作 ACCEPT の NAT ルールを追加するか、/etc/config/firewall に次のセクションを追加し、ファイアウォールを再読み込みしてください。"
+
+#: www/luci-static/resources/view/network/turboacc.js:185
+msgid "Firewall - NAT Rules"
+msgstr "ファイアウォール - NAT ルール"
+
+#: www/luci-static/resources/view/network/turboacc.js:209
+msgid "NPU shaping"
+msgstr "NPU シェーピング"
+
+#: www/luci-static/resources/view/network/turboacc.js:212
+#, javascript-format
+msgid "Shaped ports: %d"
+msgstr "シェーピング対象ポート：%d"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "WAN QoS status"
+msgstr "WAN QoS 状態"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Shaping"
+msgstr "シェーピング"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Rate"
+msgstr "レート"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Acceleration"
+msgstr "高速化"
+
+#: www/luci-static/resources/view/network/turboacc.js:231
+msgid "Rules kept on the CPU"
+msgstr "CPU で処理するルール"
+
+#: www/luci-static/resources/view/network/turboacc.js:232
+msgid "Connections that reach these rules are forwarded by the CPU, so the rules take effect on every packet."
+msgstr "これらのルールを通る接続は CPU で転送され、ルールはすべてのパケットに適用されます。"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Family"
+msgstr "ファミリー"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Firewall table"
+msgstr "ファイアウォールテーブル"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Chain"
+msgstr "チェーン"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Rule"
+msgstr "ルール"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Name"
+msgstr "名前"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Match / target"
+msgstr "マッチ / ターゲット"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Connections"
+msgstr "接続"
+
+#: www/luci-static/resources/view/network/turboacc.js:244
+#, javascript-format
+msgid "%s, %s: rule %s"
+msgstr "%s、%s：ルール %s"
+
+#: www/luci-static/resources/view/network/turboacc.js:245
+#, javascript-format
+msgid "%s, %s: no verdict (%s)"
+msgstr "%s、%s：判定なし（%s）"
+
+#: www/luci-static/resources/view/network/turboacc.js:247
+#, javascript-format
+msgid "%s, port %s, %s: rule %s"
+msgstr "%s、ポート %s、%s：ルール %s"
+
+#: www/luci-static/resources/view/network/turboacc.js:250
+msgid "Firewall rules may act on bridged traffic of hardware bridges"
+msgstr "ファイアウォールルールがハードウェアポートを含むブリッジの通信に作用する可能性があります"
+
+#: www/luci-static/resources/view/network/turboacc.js:251
+msgid "Bridged traffic of these bridges or ports is forwarded by the NPU per connection or by the CPU, not by the switch ASIC. Limiting the rules to other interfaces restores switch ASIC forwarding."
+msgstr "以下のブリッジまたはポートのブリッジ通信は、スイッチASIC ではなく NPU（接続単位）または CPU で転送されます。ルールを他のインターフェースに限定すると、スイッチASIC 転送に戻ります。"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:20
+msgid "Temperature monitoring"
+msgstr "温度監視"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:36 www/luci-static/resources/view/status/include/12_sensors.js:68
+msgid "CPU / Board"
+msgstr "CPU / マザーボード"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:38 www/luci-static/resources/view/status/include/12_sensors.js:70
+msgid "NPU / Switch ASIC"
+msgstr "NPU / スイッチASIC"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:40 www/luci-static/resources/view/status/include/12_sensors.js:72 www/luci-static/resources/view/status/include/12_sensors.js:75
+msgid "Fan"
+msgstr "ファン"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60
+msgid "CPU"
+msgstr "CPU"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60 www/luci-static/resources/view/system/fancontrol.js:31
+msgid "System"
+msgstr "システム"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60
+msgid "Board"
+msgstr "マザーボード"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47 www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Any"
+msgstr "すべて"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "User"
+msgstr "ユーザー"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "Mail"
+msgstr "メール"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Daemon"
+msgstr "デーモン"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Auth"
+msgstr "認証"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Syslog"
+msgstr "Syslog"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "LPR"
+msgstr "LPR"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "News"
+msgstr "ニュース"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "UUCP"
+msgstr "UUCP"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "Cron"
+msgstr "Cron"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "Auth Priv"
+msgstr "認証（プライベート）"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "FTP"
+msgstr "FTP"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "NTP"
+msgstr "NTP"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "Log audit"
+msgstr "ログ監査"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "Log alert"
+msgstr "ログアラート"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Scheduling daemon"
+msgstr "スケジューリングデーモン"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Local 0"
+msgstr "ローカル 0"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Local 1"
+msgstr "ローカル 1"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 2"
+msgstr "ローカル 2"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 3"
+msgstr "ローカル 3"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 4"
+msgstr "ローカル 4"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 5"
+msgstr "ローカル 5"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 6"
+msgstr "ローカル 6"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 7"
+msgstr "ローカル 7"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Emergency"
+msgstr "緊急"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Alert"
+msgstr "アラート"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Critical"
+msgstr "重大"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Error"
+msgstr "エラー"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Notice"
+msgstr "注意"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Info"
+msgstr "情報"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:59
+msgid "Debug"
+msgstr "デバッグ"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:133
+msgctxt "scroll to bottom (the tail) of the log file"
+msgid "Scroll to tail"
+msgstr "下にスクロール"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:135
+msgctxt "scroll to top (the head) of the log file"
+msgid "Scroll to head"
+msgstr "上にスクロール"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:168
+msgid "Delete the saved log? The live log is not affected."
+msgstr "保存済みログを削除しますか？現在のログには影響しません。"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:172
+msgid "Saved log deleted."
+msgstr "保存済みログを削除しました。"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:175
+#, javascript-format
+msgid "Saved log deletion failed: %s"
+msgstr "保存済みログの削除失敗：%s"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:178
+msgid "Delete saved log"
+msgstr "保存済みログを削除"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:181
+#, javascript-format
+msgid "Device service logs at level %s and above are kept in %s, up to %d KiB."
+msgstr "機器サービスのレベル %s 以上のログを %s に保存します（最大 %d KiB）。"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:182
+msgid "Log saving: not running"
+msgstr "ログ保存：停止中"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:185 src/platform/files/usr/share/luci/menu.d/luci-app-logkeep.json:3
+msgid "System Log"
+msgstr "システム ログ"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:188 www/luci-static/resources/view/status/syslog_persistent.js:190 www/luci-static/resources/view/status/syslog_persistent.js:194
+msgid "Not"
+msgstr "否定"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:189
+msgid "facility:"
+msgstr "ファシリティ："
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:191
+msgid "severity:"
+msgstr "重要度："
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:195
+msgid "including:"
+msgstr "含む:"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:199
+msgid "Include saved log"
+msgstr "保存済みログを含める"
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "System (SYSTIN)"
+msgstr "システム（SYSTIN）"
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "Board (CPUTIN)"
+msgstr "ボード（CPUTIN）"
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "Board (AUXTIN1)"
+msgstr "ボード（AUXTIN1）"
+
+#: www/luci-static/resources/view/system/fancontrol.js:31
+msgid "System fan"
+msgstr "システムファン"
+
+#: www/luci-static/resources/view/system/fancontrol.js:35
+msgid "NPU overheat protection"
+msgstr "NPU 過熱保護"
+
+#: www/luci-static/resources/view/system/fancontrol.js:35
+msgid "Switch ASIC overheat protection"
+msgstr "スイッチASIC 過熱保護"
+
+#: www/luci-static/resources/view/system/fancontrol.js:71
+msgid "Active curve"
+msgstr "使用中のカーブ"
+
+#: www/luci-static/resources/view/system/fancontrol.js:76 www/luci-static/resources/view/system/fancontrol.js:90
+msgid "Fan control"
+msgstr "ファン制御"
+
+#: www/luci-static/resources/view/system/fancontrol.js:76 www/luci-static/resources/view/system/fancontrol.js:119
+msgid "No controllable fan"
+msgstr "制御可能なファンなし"
+
+#: www/luci-static/resources/view/system/fancontrol.js:83
+msgid "Triggered"
+msgstr "作動中"
+
+#: www/luci-static/resources/view/system/fancontrol.js:84
+msgid "Not triggered"
+msgstr "未作動"
+
+#: www/luci-static/resources/view/system/fancontrol.js:90
+msgid "Not running"
+msgstr "停止中"
+
+#: www/luci-static/resources/view/system/fancontrol.js:118 www/luci-static/resources/view/system/fancontrol.js:124 src/platform/files/usr/share/luci/menu.d/luci-app-fancontrol.json:3
+msgid "Fan Control"
+msgstr "ファン制御"
+
+#: www/luci-static/resources/view/system/fancontrol.js:135
+msgid "Fan curve"
+msgstr "ファンカーブ"
+
+#: www/luci-static/resources/view/system/fancontrol.js:139
+msgid "Custom"
+msgstr "カスタム"
+
+#: www/luci-static/resources/view/system/fancontrol.js:142 www/luci-static/resources/view/system/fancontrol.js:230
+msgid "Default curve"
+msgstr "既定のカーブ"
+
+#: www/luci-static/resources/view/system/fancontrol.js:144
+msgid "Not available"
+msgstr "利用不可"
+
+#: www/luci-static/resources/view/system/fancontrol.js:147
+msgid "Sensor"
+msgstr "センサー"
+
+#: www/luci-static/resources/view/system/fancontrol.js:159
+#, javascript-format
+msgid "Point %d (°C)"
+msgstr "ポイント %d (°C)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:167 www/luci-static/resources/view/system/fancontrol.js:189
+#, javascript-format
+msgid "Must not be lower than point %d"
+msgstr "ポイント %d 以上の値を指定してください"
+
+#: www/luci-static/resources/view/system/fancontrol.js:172
+#, javascript-format
+msgid "Point %d duty (%%)"
+msgstr "ポイント %d デューティ (%%)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:185
+#, javascript-format
+msgid "Last point must be 100%"
+msgstr "最終ポイントは 100% にしてください"
+
+#: www/luci-static/resources/view/system/fancontrol.js:215
+msgid "Values loaded; effective after save."
+msgstr "読み込み済み。保存後に有効。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:219
+msgid "Restore default"
+msgstr "既定に戻す"
+
+#: www/luci-static/resources/view/system/fancontrol.js:229
+msgid "Load curve"
+msgstr "カーブを読み込む"
+
+#: www/luci-static/resources/view/system/fancontrol.js:236
+msgid "Preset"
+msgstr "プリセット"
+
+#: www/luci-static/resources/view/system/fancontrol.js:237
+msgid "Quiet"
+msgstr "静音"
+
+#: www/luci-static/resources/view/system/fancontrol.js:238
+#, javascript-format
+msgid "Quiet: %s."
+msgstr "静音：%s。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:252
+msgid "Between the lower and upper temperature the minimum duty rises in proportion; at the upper temperature, or when the temperature cannot be read, it is the full minimum duty."
+msgstr "下限温度から上限温度までは、最小デューティを温度に比例して引き上げます。上限温度以上のとき、または温度を読み取れないときは、設定した最小デューティで回します。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:254
+msgid "The switch ASIC temperature is not readable while its ports are closed; the check is skipped then."
+msgstr "スイッチASIC のポートが無効の間は温度を読み取れないため、チェックを省略します。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:256
+msgid "Enabled"
+msgstr "有効"
+
+#: www/luci-static/resources/view/system/fancontrol.js:260
+msgid "Upper temperature (°C)"
+msgstr "上限温度 (°C)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:264
+msgid "Lower temperature (°C)"
+msgstr "下限温度 (°C)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:269
+msgid "Must be lower than upper temperature"
+msgstr "上限温度より低い値を指定してください"
+
+#: www/luci-static/resources/view/system/fancontrol.js:275
+#, javascript-format
+msgid "Minimum duty (%)"
+msgstr "最小デューティ (%)"
+
+#: www/luci-static/resources/view/system/poe.js:24 www/luci-static/resources/view/system/poe.js:107 src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:29
+msgid "PoE"
+msgstr "PoE"
+
+#: www/luci-static/resources/view/system/poe.js:43
+msgid "PoE power supply"
+msgstr "PoE 給電"
+
+#: www/luci-static/resources/view/system/poe.js:49 www/luci-static/resources/view/system/poe.js:113
+msgid "PoE class"
+msgstr "PoE クラス"
+
+#: www/luci-static/resources/view/system/poe.js:50 www/luci-static/resources/view/system/poe.js:81 www/luci-static/resources/view/system/poe.js:113
+msgid "Power consumption"
+msgstr "消費電力"
+
+#: www/luci-static/resources/view/system/poe.js:55
+#, javascript-format
+msgid "Port %s: power cycled"
+msgstr "ポート %s：再給電完了"
+
+#: www/luci-static/resources/view/system/poe.js:58
+msgid "Power cycle"
+msgstr "再給電"
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Valid"
+msgstr "有効"
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Short circuit"
+msgstr "短絡"
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Open circuit"
+msgstr "開放"
+
+#: www/luci-static/resources/view/system/poe.js:65
+msgid "Detection"
+msgstr "検出"
+
+#: www/luci-static/resources/view/system/poe.js:79
+msgid "Controller"
+msgstr "コントローラー"
+
+#: www/luci-static/resources/view/system/poe.js:80
+msgid "Power budget"
+msgstr "電力バジェット"
+
+#: www/luci-static/resources/view/system/poe.js:106
+msgid "No PoE ports"
+msgstr "PoE ポートなし"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:21
+#, javascript-format
+msgid "Config (%s) validation failure"
+msgstr "設定 (%s) の検証に失敗しました"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:22
+#, javascript-format
+msgid "%s binary cannot be found"
+msgstr "%s のバイナリが見つかりません"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:23
+#, javascript-format
+msgid "Resolver set support (%s) requires ipset, but ipset binary cannot be found"
+msgstr "リゾルバー セット (%s) には ipset が必要ですが、ipset のバイナリが見つかりません"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:24
+#, javascript-format
+msgid "The %s service is currently disabled"
+msgstr "%s サービスは現在無効です"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:25 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:130
+#, javascript-format
+msgid "Policy '%s' has no source/destination parameters"
+msgstr "ポリシー '%s' に送信元/宛先のパラメーターがありません"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:26
+#, javascript-format
+msgid "Policy '%s' has no assigned DNS"
+msgstr "ポリシー '%s' に DNS が割り当てられていません"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:27
+#, javascript-format
+msgid "Policy '%s' has an unknown interface"
+msgstr "ポリシー '%s' に不明なインターフェースがあります"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:28
+#, javascript-format
+msgid "Failed to set up '%s'"
+msgstr "'%s' の設定に失敗しました"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:29
+#, javascript-format
+msgid "Custom user file '%s' not found or empty"
+msgstr "カスタム ユーザー ファイル '%s' が見つからないか空です"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:30
+#, javascript-format
+msgid "Error running custom user file '%s'"
+msgstr "カスタム ユーザー ファイル '%s' の実行中にエラーが発生しました"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:31
+msgid "Failed to set up any gateway"
+msgstr "ゲートウェイを 1 つも設定できませんでした"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:32
+#, javascript-format
+msgid "Skipping IPv6 policy '%s' as IPv6 support is disabled"
+msgstr "IPv6 サポートが無効なため、IPv6 ポリシー '%s' をスキップします"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:33
+#, javascript-format
+msgid "Mismatched IP family between in policy '%s'"
+msgstr "ポリシー '%s' の IP ファミリーが一致しません"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:34 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:133
+#, javascript-format
+msgid "Unknown protocol in policy '%s'"
+msgstr "ポリシー '%s' に不明なプロトコルがあります"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:35
+#, javascript-format
+msgid "Insertion failed for IPv4 for policy '%s'"
+msgstr "ポリシー '%s' の IPv4 の挿入に失敗しました"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:36
+#, javascript-format
+msgid "Failed to resolve '%s'"
+msgstr "'%s' の名前解決に失敗しました"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:37
+#, javascript-format
+msgid "Command failed: '%s'"
+msgstr "コマンドが失敗しました: '%s'"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:38
+#, javascript-format
+msgid "Failed to download '%s'"
+msgstr "'%s' のダウンロードに失敗しました"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:42
+#, javascript-format
+msgid "Resolver set (%s) is not supported on this system."
+msgstr "このシステムはリゾルバー セット (%s) をサポートしていません。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:43
+#, javascript-format
+msgid "Dnsmasq instance (%s) targeted in settings, but it doesn't have its own confdir"
+msgstr "設定で Dnsmasq インスタンス (%s) が指定されていますが、専用の confdir がありません"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:136
+#, javascript-format
+msgid "Unknown entry in policy '%s'"
+msgstr "ポリシー '%s' に不明な項目があります"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:177
+msgid "Stopped."
+msgstr "停止しています。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:177
+msgid "Stopped (Disabled)."
+msgstr "停止しています（無効）。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:181
+msgid "Service Gateways"
+msgstr "サービス ゲートウェイ"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:186
+#, javascript-format
+msgid "The %s indicates default gateway. See the %sREADME%s for details."
+msgstr "%s はデフォルト ゲートウェイを示します。詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:248
+msgid "Output verbosity"
+msgstr "出力の詳細度"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:249
+msgid "Controls both system log and console output verbosity."
+msgstr "システム ログとコンソール出力の両方の詳細度を設定します。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:250
+msgid "Suppress/No output"
+msgstr "抑制/出力なし"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:251
+msgid "Condensed output"
+msgstr "簡易出力"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:255
+msgid "Strict enforcement"
+msgstr "厳格適用"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:256
+#, javascript-format
+msgid "See the %sREADME%s for details."
+msgstr "詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:257
+msgid "Do not enforce policies when their gateway is down"
+msgstr "ゲートウェイがダウンしているときはポリシーを適用しない"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:258
+msgid "Strictly enforce policies when their gateway is down"
+msgstr "ゲートウェイがダウンしているときもポリシーを厳格に適用する"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:261
+msgid "Use resolver set support for domains"
+msgstr "ドメインにリゾルバー セットを使用"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:262
+#, javascript-format
+msgid "The %s is not supported on this system."
+msgstr "このシステムは %s をサポートしていません。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:263
+#, javascript-format
+msgid "Please check the %sREADME%s before changing this option."
+msgstr "このオプションを変更する前に %sREADME%s を確認してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:265
+msgid "Dnsmasq nft set"
+msgstr "Dnsmasq nft セット"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:273
+#, javascript-format
+msgid "%sWARNING:%s Please make sure to check the %sREADME%s before changing anything in this section! Change any of the settings below with extreme caution!%s"
+msgstr "%s警告：%sこのセクションを変更する前に必ず %sREADME%s を確認してください。以下の設定は細心の注意を払って変更してください。%s"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:276
+msgid "Supported Interfaces"
+msgstr "サポートするインターフェース"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:277
+#, javascript-format
+msgid "Allows to specify the list of interface names to be explicitly supported by the service. Can be useful if your OpenVPN tunnels have dev option other than tun* or tap* or specific use cases of WireGuard servers. See the %sREADME%s for details."
+msgstr "サービスが明示的にサポートするインターフェース名の一覧を指定します。OpenVPN トンネルの dev オプションが tun* や tap* 以外の場合や、WireGuard サーバーの特定の用途で役立ちます。詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:282
+#, javascript-format
+msgid "Allows to specify the list of interface names to be ignored by the service. Can be useful for an OpenVPN server running on OpenWrt device. WireGuard servers, which have a listen_port defined, are handled automatically, do not add those here.See the %sREADME%s for details."
+msgstr "サービスが無視するインターフェース名の一覧を指定します。OpenWrt デバイス上で動作する OpenVPN サーバーに役立ちます。listen_port が定義された WireGuard サーバーは自動的に処理されるため、ここに追加しないでください。詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:286
+msgid "Rule Create option"
+msgstr "ルール作成オプション"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:287
+msgid "Select Add for -A/add and Insert for -I/Insert."
+msgstr "-A/add は「追加」、-I/Insert は「挿入」を選択します。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:289
+msgid "Insert"
+msgstr "挿入"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:293
+msgid "Force the ICMP protocol interface."
+msgstr "ICMP プロトコルのインターフェースを固定します。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:294
+msgid "No Change"
+msgstr "変更しない"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:298 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:307
+msgid "WAN Table FW Mark"
+msgstr "WAN テーブル FW マーク"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:299
+msgid "Starting (Uplink Interface) FW Mark for marks used by the service. High starting mark is used to avoid conflict with SQM/QoS. Change with caution together with"
+msgstr "サービスが使うマークの開始（アップリンク インターフェース）FW マークです。SQM/QoS との競合を避けるため高い開始マークを使います。次の項目と合わせて慎重に変更してください:"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:300 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:305
+msgid "Service FW Mask"
+msgstr "サービス FW マスク"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:306
+msgid "FW Mask used by the service. High mask is used to avoid conflict with SQM/QoS. Change with caution together with"
+msgstr "サービスが使う FW マスクです。SQM/QoS との競合を避けるため高いマスクを使います。次の項目と合わせて慎重に変更してください:"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:312
+msgid "Add Ignore Target"
+msgstr "ignore ターゲットを追加"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:313
+#, javascript-format
+msgid "Adds 'ignore' to the list of interfaces for policies. See the %sREADME%s for details."
+msgstr "ポリシーのインターフェース一覧に 'ignore' を追加します。詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:319
+msgid "Supported Protocols"
+msgstr "サポートするプロトコル"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:320
+msgid "Display these protocols in protocol column in Web UI."
+msgstr "Web UI のプロトコル列にこれらのプロトコルを表示します。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:324
+#, javascript-format
+msgid "Name, interface and at least one other field are required. Multiple local and remote addresses/devices/domains and ports can be space separated. Placeholders below represent just the format/syntax and will not be used if fields are left blank. For more information on options, check the %sREADME%s."
+msgstr "名前、インターフェース、および他の 1 つ以上の項目が必要です。ローカルとリモートのアドレス/デバイス/ドメインとポートは空白で区切って複数指定できます。下のプレースホルダーは書式を示すだけで、空欄のときは使われません。オプションの詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:340 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:404
+msgid "Local addresses / devices"
+msgstr "ローカル アドレス / デバイス"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:388
+#, javascript-format
+msgid "Name, local address and remote DNS fields are required. Multiple local addresses/devices can be space separated. For more information on options, check the %sREADME%s."
+msgstr "名前、ローカル アドレス、リモート DNS の各項目が必要です。ローカル アドレス/デバイスは空白で区切って複数指定できます。オプションの詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:418
+#, javascript-format
+msgid "Set DSCP tags (in range between 1 and 63) for specific interfaces. See the %sREADME%s for details."
+msgstr "インターフェースごとに DSCP タグ（1～63）を設定します。詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:424
+msgid "Custom User File Includes"
+msgstr "カスタム ユーザー ファイルのインクルード"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:425
+#, javascript-format
+msgid "Run the following user files after setting up but before restarting DNSMASQ. See the %sREADME%s for details."
+msgstr "設定後、DNSMASQ の再起動前に以下のユーザー ファイルを実行します。詳細は %sREADME%s を参照してください。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:24
+#, javascript-format
+msgid "Upstream interface %s: not up"
+msgstr "上流インターフェース %s：未接続"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:25
+#, javascript-format
+msgid "Port %s: not present"
+msgstr "ポート %s：見つかりません"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:26
+#, javascript-format
+msgid "Upstream interface %s: no IPv4 address"
+msgstr "上流インターフェース %s：IPv4 アドレスなし"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:27
+#, javascript-format
+msgid "Address %s: invalid"
+msgstr "アドレス %s：無効"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:28
+#, javascript-format
+msgid "Private address %s: invalid"
+msgstr "プライベートアドレス %s：無効"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:29
+#, javascript-format
+msgid "Private address %s: among the handed-over addresses"
+msgstr "プライベートアドレス %s：パススルーするアドレスと重複"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:30
+#, javascript-format
+msgid "DS-Lite address of this device %s: invalid"
+msgstr "本機の DS-Lite アドレス %s：無効"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:31
+#, javascript-format
+msgid "Tunnel type: not detected for protocol %s"
+msgstr "トンネルタイプ：プロトコル %s からは判別不可"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:32
+#, javascript-format
+msgid "Tunnel type %s: invalid"
+msgstr "トンネルタイプ %s：無効"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:33
+#, javascript-format
+msgid "Tunnel type %s: does not match the tunnel address"
+msgstr "トンネルタイプ %s：トンネルのアドレスと不一致"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:34
+#, javascript-format
+msgid "Upstream interface %s: in use by another passthrough instance"
+msgstr "上流インターフェース %s：別のパススルーで使用中"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:35
+#, javascript-format
+msgid "Port: in use by %s"
+msgstr "ポート：%s で使用中"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:36
+#, javascript-format
+msgid "Address: in use by %s"
+msgstr "アドレス：%s で使用中"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:37
+#, javascript-format
+msgid "Gateway %s: not available for a block"
+msgstr "ゲートウェイ %s：アドレスブロックでは使用不可"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:38
+#, javascript-format
+msgid "Gateway %s: needs a block of addresses"
+msgstr "ゲートウェイ %s：アドレスブロックが必要"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:39
+#, javascript-format
+msgid "Gateway: no neighbouring address for %s"
+msgstr "ゲートウェイ：%s に隣接アドレスなし"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:40
+#, javascript-format
+msgid "Block: DHCP leases at most %s addresses"
+msgstr "アドレスブロック：DHCP で割り当てられるのは最大 %s 個"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:41
+#, javascript-format
+msgid "Block %s: needs /30 or larger for this gateway"
+msgstr "アドレスブロック %s：このゲートウェイには /30 以上が必要"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:42
+msgid "DHCP: configuration rejected by dnsmasq"
+msgstr "DHCP：dnsmasq が設定を拒否"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:63
+#, javascript-format
+msgid "Port %s: no link"
+msgstr "ポート %s：リンクなし"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:66
+msgid "DHCP: waiting for a request"
+msgstr "DHCP：要求待ち"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:66
+msgid "Downstream: no device seen"
+msgstr "下流：機器未検出"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:72 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:257
+msgid "Fixed IP"
+msgstr "固定 IP"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:83
+#, javascript-format
+msgid "Address: %s"
+msgstr "アドレス：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:84
+#, javascript-format
+msgid "Addresses: %s – %s (%d)"
+msgstr "アドレス：%s – %s（%d 個）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:85
+#, javascript-format
+msgid "Netmask: %s"
+msgstr "ネットマスク：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:87
+#, javascript-format
+msgid "Gateway: %s, or any address outside these"
+msgstr "ゲートウェイ：%s（またはこれら以外の任意のアドレス）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:88
+#, javascript-format
+msgid "Gateway: %s"
+msgstr "ゲートウェイ：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:89
+#, javascript-format
+msgid "DNS: %s"
+msgstr "DNS：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:89
+#, javascript-format
+msgid "DNS: %s (optional)"
+msgstr "DNS：%s（任意）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:90
+#, javascript-format
+msgid "DHCP: lease time %s"
+msgstr "DHCP：リース期間 %s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:90
+msgid "DHCP: off, set by hand"
+msgstr "DHCP：オフ、手動設定"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:95
+#, javascript-format
+msgid "DHCP: %d of %d addresses; set .0 and .255 by hand"
+msgstr "DHCP：%d / %d 個を割り当て可能、.0 と .255 は手動設定"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:98
+#, javascript-format
+msgid "This device: %s"
+msgstr "本機：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:143
+msgid "Hands the IPv4 addresses of the IPv4 over IPv6 tunnel or PPPoE session to the device on the specified downstream port."
+msgstr "IPv4 over IPv6 トンネルまたは PPPoE セッションの IPv4 アドレスを指定した下流ポートの機器に渡します。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:151 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:187 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:72 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:122
+msgid "Unnamed instance"
+msgstr "名称未設定のインスタンス"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:163 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:191 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:90 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:132
+msgid "Upstream interface"
+msgstr "上流インターフェース"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:164 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:197
+msgid "Downstream port"
+msgstr "下流ポート"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:165
+msgid "Downstream settings"
+msgstr "下流側の設定"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:168 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:184
+msgid "RX"
+msgstr "受信"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:169 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:185
+msgid "TX"
+msgstr "送信"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:192
+msgid "Fixed IP (IPIP6), MAP-E, DS-Lite or PPPoE interface."
+msgstr "固定 IP（IPIP6）、MAP-E、DS-Lite または PPPoE のインターフェースです。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:198
+msgid "Port the downstream device is connected to."
+msgstr "下流機器を接続するポートです。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:205
+msgid "Empty for the address of the interface; a block such as 203.0.113.8/29 for several addresses."
+msgstr "空欄の場合はインターフェースのアドレスを使用し、複数のアドレスには 203.0.113.8/29 のようなアドレスブロックを指定します。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:214
+msgid "For devices that do not accept a gateway outside the subnet."
+msgstr "サブネット外のゲートウェイを受け付けない機器向けです。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:218
+msgid "Private address (recommended)"
+msgstr "プライベートアドレス（推奨）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:219
+msgid "Neighbouring address, /31"
+msgstr "隣接アドレス、/31"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:220
+msgid "Neighbouring address, /30"
+msgstr "隣接アドレス、/30"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:228
+msgid "For devices that do not accept a gateway outside the subnet; 3 fewer usable addresses."
+msgstr "サブネット外のゲートウェイを受け付けない機器向けで、使用可能なアドレスは 3 個減ります。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:232
+msgid "Private address (recommended, every address usable)"
+msgstr "プライベートアドレス（推奨、全アドレス使用可能）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:233
+msgid "One address as the gateway (3 fewer usable)"
+msgstr "1 つのアドレスをゲートウェイに使用（使用可能アドレス 3 個減）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:238
+msgid "Addressing"
+msgstr "アドレス設定"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:239
+msgid "Manual addressing uses the values in the Downstream settings column."
+msgstr "手動の場合は「下流側の設定」列の値を使用します。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:246
+msgid "DNS servers"
+msgstr "DNS サーバー"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:247
+msgid "Empty for this device as DNS relay."
+msgstr "空欄の場合は本機が DNS を中継します。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:254
+msgid "Tunnel type"
+msgstr "トンネルタイプ"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:255
+msgid "Required when the protocol of the tunnel is not recognised."
+msgstr "トンネルのプロトコルを判別できない場合に指定します。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:264
+msgid "Private address of this device"
+msgstr "本機のプライベートアドレス"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:265
+msgid "Gateway address on the downstream port; DHCP answers from it."
+msgstr "下流ポート上のゲートウェイアドレスで、DHCP もこのアドレスから応答します。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:271
+msgid "Same as the DHCP of this port, otherwise 12h"
+msgstr "このポートの DHCP と同じ、なければ 12h"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:21
+msgid "In use by link aggregation"
+msgstr "リンクアグリゲーションで使用中"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:22
+msgid "In use by upstream interface"
+msgstr "上流インターフェースで使用中"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:23
+msgid "In use by another PPPoE passthrough instance"
+msgstr "別の PPPoE パススルーで使用中"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:24
+msgid "Not on a front-panel port"
+msgstr "前面パネルのポート上にない"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:25
+msgid "Downstream ports: limit reached"
+msgstr "下流ポート：上限に到達"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:26
+msgid "Link aggregation: not supported (mode)"
+msgstr "リンクアグリゲーション：非対応（モード）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:27
+msgid "Link aggregation: no active member"
+msgstr "リンクアグリゲーション：アクティブなメンバーなし"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:28
+msgid "Link aggregation: more than 8 active members"
+msgstr "リンクアグリゲーション：アクティブなメンバーが 8 個を超過"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:33
+msgid "Upstream interface: not found"
+msgstr "上流インターフェース：見つかりません"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:34
+msgid "Upstream interfaces: limit reached"
+msgstr "上流インターフェース：上限に到達"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:35
+msgid "Upstream interface: no MAC address"
+msgstr "上流インターフェース：MAC アドレスなし"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:36
+msgid "Downstream ports: none usable"
+msgstr "下流ポート：使用可能なポートなし"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:37
+msgid "Upstream interface: not supported (port bridged in the switch chip)"
+msgstr "上流インターフェース：非対応（スイッチチップ内でブリッジされたポート）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:38
+msgid "Upstream interface: not supported (underlying device)"
+msgstr "上流インターフェース：非対応（下位デバイス）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:39
+msgid "Upstream interface: invalid device name"
+msgstr "上流インターフェース：無効なデバイス名"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:40
+msgid "Upstream interface: invalid VLAN ID"
+msgstr "上流インターフェース：無効な VLAN ID"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:42
+msgid "Upstream interface: off (bridge firewall rules present)"
+msgstr "上流インターフェース：オフ（ブリッジのファイアウォールにルールがあります）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:43
+msgid "Upstream interface: off (bridge firewall check unavailable)"
+msgstr "上流インターフェース：オフ（ブリッジのファイアウォール判定を取得できません）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:44
+msgid "Upstream interface: off (bridge ports blocked by spanning tree)"
+msgstr "上流インターフェース：オフ（ブリッジのポートがスパニングツリーでブロック中）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:64
+msgid "Lets devices on the downstream ports establish their own PPPoE connections."
+msgstr "下流ポートの機器から直接 PPPoE 接続できるようにします。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:95 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:140
+msgid "Downstream ports"
+msgstr "下流ポート"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:99 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:149
+#, javascript-format
+msgctxt "port refused"
+msgid "%s (%s)"
+msgstr "%s（%s）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:102 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:202
+msgid "Clients"
+msgstr "クライアント"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:183
+msgid "Session ID"
+msgstr "セッション ID"
+
+#: src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:16
+msgid "TurboACC"
+msgstr "TurboACC"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-fancontrol.json:3
+msgid "Grant access to fan control"
+msgstr "ファン制御へのアクセスを許可"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-fancontrol.json:21
+msgid "Grant access to temperature and fan status display"
+msgstr "温度とファン状態の表示へのアクセスを許可"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-logkeep.json:3
+msgid "Grant access to the persistent system log records"
+msgstr "永続化システムログ記録へのアクセスを許可"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-platform.json:3
+msgid "Grant access to switch and acceleration settings"
+msgstr "スイッチと高速化設定へのアクセスを許可"
+
+#: package/luci-app-pbr/files/usr/share/rpcd/acl.d/luci-app-pbr.json:3
+msgid "Grant UCI and file access for luci-app-pbr"
+msgstr "luci-app-pbr に UCI とファイルへのアクセスを許可"
+
+#: package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:3
+msgid "Passthrough"
+msgstr "パススルー"
+
+#: package/luci-app-passthrough/files/usr/share/rpcd/acl.d/luci-app-passthrough.json:3
+msgid "Grant access to the passthrough configuration and status"
+msgstr "パススルーの設定と状態へのアクセスを許可"

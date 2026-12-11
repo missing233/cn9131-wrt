@@ -1,0 +1,57 @@
+#!/bin/sh
+# Warn when a replaced OpenWrt component is no longer the project build (its package version lacks the
+# marker). Usage: component-check boot | status | (report).
+R=${XGS_CC_ROOT:-}
+LIST=${XGS_CC_LIST:-$R/usr/share/component-check/components.lst}
+STATE=${XGS_CC_STATE:-/var/run/component-check.state}
+mode=${1:-report}
+out=
+add() { out="$out$1
+"; }
+
+# Status line of a package in opkg status (including hold)
+pkg_status() { awk -v p="$1" '$0=="Package: " p {f=1} f && /^Status:/ {print; exit} /^$/ {f=0}' "$R/usr/lib/opkg/status" 2>/dev/null; }
+pkg_version() { sed -n 's/^Version: //p' "$R/usr/lib/opkg/info/$1.control" 2>/dev/null; }
+
+if [ -r "$LIST" ]; then
+ while IFS='|' read -r name pkg marker file sha hold ipk; do
+  case $name in ''|'#'*) continue;; esac
+  case $(pkg_version "$pkg") in
+   *"$marker"*) vok=1;;
+   *) vok=0;;
+  esac
+  if [ "$vok" != 1 ]; then
+   add "bad $name replaced-by-upstream:$name"
+  else
+   add "ok $name"
+  fi
+  if [ "$hold" = yes ] && ! pkg_status "$pkg" | grep -q ' hold '; then add "bad $name hold-missing:$name"; fi
+ done < "$LIST"
+else
+ add "bad components replaced-by-upstream:components.lst-missing"
+fi
+case $mode in
+ status) printf '%s' "$out";;
+ boot)
+  printf '%s' "$out" > "$STATE" 2>/dev/null
+  printf '%s' "$out" | while read -r st name reason; do
+   [ "$st" = bad ] || continue
+   logger -p daemon.crit -t component-check "$name: $reason -- run component-check for the recovery commands"
+  done
+  ;;
+ *)
+  printf '%s' "$out"
+  rc=0
+  printf '%s' "$out" | grep -q '^bad ' && rc=1
+  if [ -r "$LIST" ] && [ "$rc" = 1 ]; then
+   echo
+   while IFS='|' read -r name pkg marker file sha hold ipk; do
+    case $name in ''|'#'*) continue;; esac
+    if printf '%s' "$out" | grep -q "^bad $name "; then
+     echo "restore $name (commands only, not run; the network restart drops links briefly, use a maintenance window):"
+     echo "  opkg install --force-downgrade $ipk && opkg flag hold $pkg && /etc/init.d/network restart"
+    fi
+   done < "$LIST"
+  fi
+  exit $rc;;
+esac

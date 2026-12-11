@@ -1,0 +1,18 @@
+{
+  "admin/system/fancontrol": {
+    "title": "Fan Control",
+    "order": 65,
+    "action": {
+      "type": "view",
+      "path": "system/fancontrol"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-fancontrol"
+      ],
+      "uci": {
+        "fancontrol": true
+      }
+    }
+  }
+}

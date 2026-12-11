@@ -1,0 +1,18 @@
+#!/bin/sh
+# Fill model.id / model.name of /etc/board.json (board.d). Runs in a subshell from board_detect
+# (hence exit); on an existing board.json sysinit runs it once the NPU is up. Fills empty values
+# only.
+. /lib/functions/uci-defaults.sh
+
+[ -x /usr/sbin/boardctl ] && /usr/sbin/boardctl sysinfo >/dev/null 2>&1
+[ -s /tmp/sysinfo/board_name ] && [ -s /tmp/sysinfo/model ] || exit 0
+
+board_config_update
+json_select model 2>/dev/null || json_select_object model
+json_get_var cur_id id
+json_get_var cur_name name
+json_select ..
+[ -n "$cur_id" ] && [ -n "$cur_name" ] && exit 0
+[ -n "$cur_id" ] || ucidef_set_board_id "$(cat /tmp/sysinfo/board_name)"
+[ -n "$cur_name" ] || ucidef_set_model_name "$(cat /tmp/sysinfo/model)"
+board_config_flush

@@ -1,0 +1,15 @@
+{
+	"luci-app-passthrough": {
+		"description": "Grant access to the passthrough configuration and status",
+		"read": {
+			"uci": [ "passthrough" ],
+			"ubus": {
+				"passthrough": [ "status" ],
+				"npud": [ "passthrough" ]
+			}
+		},
+		"write": {
+			"uci": [ "passthrough" ]
+		}
+	}
+}

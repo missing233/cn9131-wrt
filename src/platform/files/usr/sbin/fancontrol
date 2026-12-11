@@ -1,0 +1,256 @@
+#!/usr/bin/lua
+-- Fan curve control (luci-app-fancontrol backend).|  fancontrol apply | restore | daemon | status
+-- The x86 fan controller is discovered at run time (sensors.discover). Only a chip that runs the
+-- curve itself is written: its auto points / temperature source, enable = the chip's curve mode
+-- (the fan keeps following the curve if software dies). Guards for sensors the chip does not see
+-- (NPU, switch ASIC): from low to high the curve points are raised to a floor that rises in
+-- proportion up to floor_pwm, which holds at and above high (S.guard_floor). Without such
+-- a chip the BIOS setting stays and the guards only log (monitoring only).
+local S=require'platform.sensors'
+local board=require'platform.board'.active()
+local cfg=board.sensors or {}
+
+local HWMON='/sys/class/hwmon'
+local TICK=30
+local action=arg[1] or 'status'
+
+local function q(s) return "'"..tostring(s):gsub("'","'\\''").."'" end
+local function log(s,prio) os.execute('logger -p daemon.'..(prio or 'notice')..' -t fancontrol '..q(s)) end
+local function readfile(p,n) local f=io.open(p);if not f then return nil end;local v=f:read(n or 4096);f:close();return v end
+local function trim(v) return v and v:match('^%s*(.-)%s*$') end
+local function json()
+ local ok,j=pcall(require,'luci.jsonc');if ok then return j end
+end
+
+local function lsdir(d)
+ local out={};local p=io.popen('ls '..d..' 2>/dev/null')
+ if p then for l in p:lines() do out[#out+1]=l end;p:close() end
+ return out
+end
+local function read2(dir,name) return trim(readfile(dir..'/'..name,64)) end
+local function discover()
+ local chips={}
+ for _,l in ipairs(lsdir(HWMON)) do
+  if l:match('^hwmon%d+$') then
+   local c={dir=HWMON..'/'..l,files={}}
+   c.name=read2(c.dir,'name') or ''
+   for _,f in ipairs(lsdir(c.dir)) do c.files[f]=true end
+   chips[#chips+1]=c
+  end
+ end
+ table.sort(chips,function(a,b) return tonumber(a.dir:match('%d+$'))<tonumber(b.dir:match('%d+$')) end)
+ return S.discover(chips,read2,cfg)
+end
+local D=discover()
+local fan=D.fan
+local function rd(name) return read2(fan.dir,name) end
+local function write_plan(w)
+ for _,x in ipairs(w) do
+  local f=io.open(fan.dir..'/'..x[1],'w')
+  if not f then return nil,'cannot open '..x[1] end
+  local ok=f:write(x[2]);local cok=f:close()
+  if not ok or cok==nil then return nil,'write failed '..x[1]..'='..x[2] end
+ end
+ return true
+end
+
+-- no libuci-lua on the device: use the uci CLI (uci commit sends no procd config.change, so no
+-- self-triggered reload)
+local function uci_section(name)
+ local p=io.popen('uci -q show '..q('fancontrol.'..name)..' 2>/dev/null');if not p then return nil end
+ local sec
+ for l in p:lines() do
+  local s1,typ=l:match("^fancontrol%.([%w_]+)=([%w_]+)$")
+  if s1==name then sec=sec or {};sec['.type']=typ end
+  local s2,k,v=l:match("^fancontrol%.([%w_]+)%.([%w_]+)='(.*)'$")
+  if s2==name then sec=sec or {};sec[k]=v end
+ end
+ p:close()
+ return sec
+end
+local function uci_set(sec,k,v)
+ return os.execute('uci -q set '..q('fancontrol.'..sec..(k and ('.'..k) or '')..'='..v))
+end
+
+-- baseline /etc/fancontrol/fan-bios-baseline, captured only while the registers are untouched this
+-- boot (/var/run/fancontrol.touched)
+local TOUCHED='/var/run/fancontrol.touched'
+local function baseline(fan,capture)
+ local b=S.baseline_parse(readfile(S.BASELINE,4096),fan)
+ if b then return b end
+ if not capture or io.open(TOUCHED) then return nil,'no-baseline' end
+ local cur,err=S.read_curve(fan,rd)
+ if not cur then return nil,err end
+ os.execute('mkdir -p /etc/fancontrol')
+ local tmp=S.BASELINE..'.tmp';local f=io.open(tmp,'w')
+ if not f then return nil,'baseline-write-failed' end
+ f:write(S.baseline_format(fan,cur));f:close();os.rename(tmp,S.BASELINE)
+ log('saved BIOS fan curve baseline to '..S.BASELINE)
+ return S.baseline_parse(readfile(S.BASELINE,4096),fan)
+end
+
+-- no curve points in UCI: fill them from the baseline (visible and editable in LuCI)
+local function seed_uci(fan,b)
+ local sec=uci_section(fan.id)
+ if sec and sec.point1_pwm then return end
+ if not sec then uci_set(fan.id,nil,'fan');uci_set(fan.id,'mode','bios') end
+ local o=S.uci_defaults(b,fan,D);local keys={}
+ for k in pairs(o) do keys[#keys+1]=k end;table.sort(keys)
+ for _,k in ipairs(keys) do uci_set(fan.id,k,o[k]) end
+ os.execute('uci -q commit fancontrol')
+ log('fancontrol.'..fan.id..': curve defaults filled from BIOS baseline')
+end
+
+-- guards: UCI section name = id; switch reads the board PHY entry 'switch'
+local GUARDS={}
+if cfg.npu then GUARDS[#GUARDS+1]='npu' end
+for _,p in ipairs(cfg.phy or {}) do if p.id=='switch' then GUARDS[#GUARDS+1]='switch' end end
+
+-- one hwsensors call per tick (cached NPU request; the PHY read holds the MDIO semaphore and
+-- restores the page register on the NPU). -> {npu=C|nil, switch=C|nil}, {switch=reason}
+local function readings(with_phy)
+ local p=io.popen('/usr/sbin/hwsensors npu'..(with_phy and ' phy' or '')..' 2>/dev/null')
+ if not p then return {},{} end
+ local raw=p:read('*a') or '';p:close()
+ local j=json();local r=j and j.parse(raw)
+ if type(r)~='table' or not r.ok then return {},{} end
+ local phy=type(r.phy)=='table' and r.phy or {}
+ local why=type(r.phy_reason)=='table' and r.phy_reason or {}
+ return {npu=tonumber(r.max),switch=tonumber(phy.switch)},{switch=why.switch}
+end
+
+local state={}
+local function save_state(t)
+ local j=json();if not j then return end
+ local f=io.open(S.STATE..'.tmp','w');if f then f:write(j.stringify(t));f:close();os.rename(S.STATE..'.tmp',S.STATE) end
+end
+
+-- wanted curve = UCI (or baseline) + highest floor of the active guards (nil = none)
+local function target(fan,b,floor)
+ local sec=uci_section(fan.id)
+ local d,err=S.desired(sec,fan,D,b)
+ local note
+ if not d then note='invalid custom curve ('..err..'); using BIOS curve';d={mode='bios',curve=b} end
+ local curve={enable=d.curve.enable,temp_sel=d.curve.temp_sel,points=d.curve.points}
+ if floor then curve.points=S.with_floor(curve.points,floor) end
+ return curve,d.mode,note
+end
+
+local function apply_once(fan,b,floor,force)
+ local want,mode,note=target(fan,b,floor)
+ local cur=S.read_curve(fan,rd)
+ if not force and cur and S.same_curve(cur,want) then return true,mode,note,false end
+ local f=io.open(TOUCHED,'w');if f then f:close() end
+ local ok,err=write_plan(S.writes(fan,want))
+ if not ok then return nil,mode,err end
+ return true,mode,note,true
+end
+
+local function guard_cfg(id) return S.guard_config(uci_section(id) or {},id) end
+-- highest fan floor the guards asked for in the last round (state file)
+local function active_floor(st)
+ local f
+ for _,id in ipairs(GUARDS) do
+  local x=type(st)=='table' and type(st.guards)=='table' and st.guards[id]
+  local v=type(x)=='table' and tonumber(x.duty)
+  if v and (not f or v>f) then f=v end
+ end
+ return f
+end
+
+local CURVE=D.control=='curve'
+if action=='restore' then
+ if not CURVE then os.exit(0) end
+ local b,err=baseline(fan,false)
+ if not b then log('restore: '..tostring(err),'err');os.exit(1) end
+ local ok,werr=write_plan(S.writes(fan,b))
+ if not ok then log('restore failed: '..werr,'err');os.exit(1) end
+ save_state({mode='stopped',control=D.control,guard=false,updated=os.time()})
+ os.exit(0)
+elseif action=='apply' then
+ if not CURVE then os.exit(0) end
+ local b,err=baseline(fan,true)
+ if not b then log('apply: '..tostring(err),'err');os.exit(1) end
+ fan.min_pwm=S.min_pwm(fan,b)
+ local st=S.STATE and json() and json().parse(readfile(S.STATE,65536) or '') or {}
+ local ok,mode,note=apply_once(fan,b,active_floor(st),true)
+ if note then log(note) end
+ os.exit(ok and 0 or 1)
+elseif action=='status' then
+ local j=json()
+ local st=j and j.parse(readfile(S.STATE,65536) or '') or {}
+ io.write(j and j.stringify({ok=true,control=D.control,reason=D.reason,state=st,curve=CURVE and S.read_curve(fan,rd) or nil,
+  baseline=CURVE and baseline(fan,false) or nil}) or '{}','\n')
+ os.exit(0)
+elseif action~='daemon' then
+ io.stderr:write('usage: fancontrol apply|restore|daemon|status\n');os.exit(2)
+end
+
+-- guard sections missing (config kept from an older release): create them with the defaults
+local function seed_guards()
+ local added
+ for _,id in ipairs(GUARDS) do
+  if not uci_section(id) then
+   local d=S.GUARD_DEFAULTS[id]
+   uci_set(id,nil,'guard');uci_set(id,'enabled','1');uci_set(id,'high',tostring(d.high))
+   uci_set(id,'low',tostring(d.low));uci_set(id,'floor_pwm',tostring(d.floor));added=true
+  end
+ end
+ if added then os.execute('uci -q commit fancontrol') end
+end
+
+seed_guards()
+local NAME={npu='NPU',switch='Switch ASIC'}
+local gst,last={},{}
+local last_note,last_ctl
+local b
+while true do
+ -- the controller driver may load after this service: discover again until a curve chip shows up
+ if not CURVE then D=discover();fan=D.fan;CURVE=D.control=='curve' end
+ local ctl,why_ctl=D.control,D.reason
+ if CURVE and not b then
+  local err
+  b,err=baseline(fan,true)
+  if b then fan.min_pwm=S.min_pwm(fan,b);seed_uci(fan,b) else ctl,why_ctl='monitor','no-baseline: '..tostring(err) end
+ end
+ if ctl..tostring(why_ctl)~=last_ctl then
+  if ctl=='curve' then log('fan control: '..fan.name..' '..fan.pwm..' ('..fan.points..' point hardware curve)')
+  else log('fan control unavailable ('..tostring(why_ctl)..'); monitoring only, BIOS fan setting unchanged','warning') end
+  last_ctl=ctl..tostring(why_ctl)
+ end
+ local cfgs,need_phy={},false
+ for _,id in ipairs(GUARDS) do cfgs[id]=guard_cfg(id);if id=='switch' and cfgs[id].enabled then need_phy=true end end
+ local temps,why=readings(need_phy)
+ local f,guards,any=nil,{},false
+ local base=ctl=='curve' and target(fan,b,nil).points[1][1] or 0   -- the curve's lowest duty
+ local alert=ctl~='curve' and ' (alert only: fan not controllable)' or ''
+ for _,id in ipairs(GUARDS) do
+  local g=cfgs[id]
+  local skip=g.enabled and why[id]=='sensor-unpowered' and 'unpowered' or nil
+  local was=gst[id] and gst[id].active
+  local reason
+  gst[id],reason=S.guard(gst[id],g.enabled and temps[id] or nil,g,id,skip)
+  local t=temps[id]
+  if gst[id].active and not was then
+   log(NAME[id]..' guard ON ('..reason..', '..tostring(t)..' C, high '..g.high..')'..(alert~='' and alert or ': fan floor pwm '..g.floor),'warning')
+  elseif was and not gst[id].active then
+   log(NAME[id]..' guard OFF ('..reason..', '..tostring(t)..' C, low '..g.low..')')
+  end
+  if skip and last[id]~=reason then log(NAME[id]..' temperature sensor powered down with its ports; guard check skipped') end
+  last[id]=reason
+  local duty=S.guard_floor(gst[id],g.enabled and temps[id] or nil,g,base)
+  if gst[id].active then any=true end
+  if duty and (not f or duty>f) then f=duty end
+  guards[id]={active=gst[id].active,reason=reason,temp=t,high=g.high,low=g.low,floor=g.floor,duty=duty}
+ end
+ if ctl=='curve' then
+  local ok,mode,note,wrote=apply_once(fan,b,f,false)
+  if note and note~=last_note then log(note) end
+  last_note=note
+  if not ok then log('apply failed: '..tostring(note),'err') end
+  save_state({mode=mode,control=ctl,guard=any,guards=guards,error=note,rewritten=wrote or nil,updated=os.time()})
+ else
+  save_state({mode='monitor',control=ctl,reason=why_ctl,guard=any,guards=guards,updated=os.time()})
+ end
+ os.execute('sleep '..TICK)
+end

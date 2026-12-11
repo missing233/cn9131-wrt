@@ -1,0 +1,5 @@
+#!/bin/sh
+# echo only the remote address of this HTTP connection; no proxy headers, no session data
+printf 'Content-Type: application/json\r\nCache-Control: no-store\r\n\r\n'
+case "$REMOTE_ADDR" in ''|*[!0-9a-fA-F:.%]*) printf '{"address":""}\n';;
+ *) printf '{"address":"%s"}\n' "$REMOTE_ADDR";; esac

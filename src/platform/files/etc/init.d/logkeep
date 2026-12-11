@@ -1,0 +1,21 @@
+#!/bin/sh /etc/rc.common
+# Persistent syslog of this project's daemons on the data partition (/data/log), falling back to
+# /etc/logkeep with a warning. Starts after logd, stops before it; the spool is flushed on
+# stop.
+START=13
+STOP=88
+USE_PROCD=1
+start_service() {
+ [ -e /data/log/.logkeep ] || logger -p daemon.warning -t logkeep 'data partition unavailable; persistent log uses /etc/logkeep on the root partition'
+ procd_open_instance follow
+ procd_set_param command /usr/sbin/logkeep follow
+ procd_set_param respawn 3600 5 0
+ procd_close_instance
+ procd_open_instance flush
+ procd_set_param command /usr/sbin/logkeep flush-loop
+ procd_set_param respawn 3600 5 0
+ procd_close_instance
+}
+stop_service() {
+ /usr/sbin/logkeep flush
+}

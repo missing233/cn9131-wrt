@@ -1,0 +1,25 @@
+# Fan control (luci-app-fancontrol, /etc/init.d/fancontrol).
+# Section name = fan id in the board table (sensors.fans). mode 'bios' = motherboard default curve
+# (captured from the chip at first boot into /etc/fancontrol/fan-bios-baseline); 'custom' = the points below.
+# pointN_pwm 0-255 (LuCI shows %), pointN_temp in C; filled from the BIOS curve at first boot.
+config fan 'system'
+	option mode 'bios'
+
+# NPU temperature guard: the x86 fan controller only sees x86-side sensors. Above 'low' C (hottest NPU
+# thermal zone) every curve point is raised to a floor that rises in proportion up to floor_pwm at
+# 'high' C; unreadable sensors also mean floor_pwm. Thresholds chosen for a closed chassis (NPU
+# passive trip is 85 C).
+config guard 'npu'
+	option enabled '1'
+	option high '75'
+	option low '68'
+	option floor_pwm '178'
+
+# Switch ASIC (88E6193X) temperature guard, same rules as the NPU guard. The fan curve follows the
+# CPU only; the switch chip is the hottest part (idle 67-72 C). Its sensor is powered with the
+# switch port PHYs: with the ports closed there is no reading and the check is skipped.
+config guard 'switch'
+	option enabled '1'
+	option high '85'
+	option low '78'
+	option floor_pwm '178'

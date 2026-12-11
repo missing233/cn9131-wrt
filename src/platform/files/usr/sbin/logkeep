@@ -1,0 +1,49 @@
+#!/usr/bin/lua
+-- Persistent syslog follower.
+--   logkeep follow | flush-loop | flush | status | read [N] | clear
+local K=require'platform.logkeep'
+local act=arg[1] or 'status'
+
+local function kv(t)
+ local keys={};for k in pairs(t) do keys[#keys+1]=k end;table.sort(keys)
+ local o={};for _,k in ipairs(keys) do o[#o+1]=k..'='..tostring(t[k]) end
+ return table.concat(o,' ')
+end
+
+if act=='follow' then
+ local cfg,t0=K.read_uci(),os.time()
+ local seen={}
+ -- skip lines already persisted (service restart, boot replay)
+ local old=K.read((K.storage_dir()),500)
+ for _,l in ipairs(old) do seen[l]=true end
+ local function take(line,mark)
+  if seen[line] then return end
+  if mark then seen[line]=true end -- only during replay; while following, repeats in the same second go to dedup
+  local e=K.accept(cfg,line)
+  if e and K.LEVELS[e.level]<=2 then K.flush({cfg=cfg}) end
+ end
+ -- OpenWrt logread -f does not replay the buffer: process existing entries first, then follow
+ local d=io.popen('exec logread 2>/dev/null','r')
+ if d then for line in d:lines() do take(line,true) end;d:close() end
+ K.flush({cfg=cfg})
+ local p=assert(io.popen('exec logread -f 2>/dev/null','r'))
+ for line in p:lines() do
+  local now=os.time()
+  if now-t0>=30 then cfg,t0=K.read_uci(),now;seen={} end
+  take(line)
+ end
+ os.exit(1) -- procd restarts it after a logd restart
+elseif act=='flush-loop' then
+ while true do
+  local cfg=K.read_uci()
+  os.execute('sleep '..cfg.flush_sec)
+  local f=io.open(K.paths().spool,'r')
+  if f then local n=f:read(1);f:close();if n then K.flush({cfg=cfg}) end end
+ end
+elseif act=='flush' then K.flush()
+elseif act=='status' then print(kv(K.status()))
+elseif act=='read' then
+ local lines=K.read((K.storage_dir()),tonumber(arg[2]) or 200)
+ for _,l in ipairs(lines) do print(l) end
+elseif act=='clear' then K.clear();print('cleared')
+else io.stderr:write('usage: logkeep follow|flush-loop|flush|status|read [N]|clear\n');os.exit(2) end

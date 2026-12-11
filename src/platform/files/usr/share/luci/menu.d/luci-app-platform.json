@@ -1,0 +1,41 @@
+{
+  "admin/network/switchctl": {
+    "title": "Switch",
+    "order": 21,
+    "action": {
+      "type": "view",
+      "path": "network/switchctl"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-platform"
+      ]
+    }
+  },
+  "admin/network/turboacc": {
+    "title": "TurboACC",
+    "order": 9000,
+    "action": {
+      "type": "view",
+      "path": "network/turboacc"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-platform"
+      ]
+    }
+  },
+  "admin/system/poe": {
+    "title": "PoE",
+    "order": 61,
+    "action": {
+      "type": "view",
+      "path": "system/poe"
+    },
+    "depends": {
+      "acl": [
+        "luci-app-platform"
+      ]
+    }
+  }
+}

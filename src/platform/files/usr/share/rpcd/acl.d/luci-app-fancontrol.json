@@ -1,0 +1,30 @@
+{
+  "luci-app-fancontrol": {
+    "description": "Grant access to fan control",
+    "read": {
+      "ubus": {
+        "platform": [
+          "sensors"
+        ]
+      },
+      "uci": [
+        "fancontrol"
+      ]
+    },
+    "write": {
+      "uci": [
+        "fancontrol"
+      ]
+    }
+  },
+  "luci-mod-status-index-sensors": {
+    "description": "Grant access to temperature and fan status display",
+    "read": {
+      "ubus": {
+        "platform": [
+          "sensors"
+        ]
+      }
+    }
+  }
+}

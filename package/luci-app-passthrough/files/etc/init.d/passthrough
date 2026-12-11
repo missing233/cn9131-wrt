@@ -1,0 +1,697 @@
+#!/bin/sh /etc/rc.common
+#
+# passthrough: hand the IPv4 address, or a block of addresses, of an IPv4-over-IPv6
+# tunnel or a PPPoE session to the device on one port ('ipv4' sections of
+# /etc/config/passthrough; the 'pppoe' sections belong to npud).
+#
+#   dedicated  fixed-IP IPIP6 or PPPoE, one address or a block
+#   shared     MAP-E; the tunnel's port-set NAT applies to the device's traffic
+#   dslite     DS-Lite; the device gets the B4 address, this device moves to own_ip
+#
+# A handed-over address is routed to the port; what the port sends from it goes into
+# the tunnel through a routing table of its own.
+
+START=92
+STOP=08
+USE_PROCD=1
+
+. /lib/functions/network.sh
+
+RUN=/var/run/passthrough
+TABLE_BASE=4600		# routing table and rule priority of the first section
+PPP_LEASE=2m		# a session address changes on redial; dnsmasq's shortest lease
+DHCP_POOL_MAX=1024	# addresses of a private block leased by DHCP: one dnsmasq range each
+# fw4 chain of each rule list; 'table' is a separate chain in table inet fw4
+FW4_PARTS='forward:FWD input:INP dstnat:DST srcnat:SRC mangle_forward:MSS table:DNS'
+
+log() { logger -t passthrough "$*"; }
+
+is_ip4() {
+	local o IFS=.
+	case "$1" in ''|*[!0-9.]*) return 1 ;; esac
+	set -- $1
+	[ $# -eq 4 ] || return 1
+	for o; do [ "${o:-256}" -le 255 ] || return 1; done
+}
+
+ip2int() {
+	local IFS=.
+	set -- $1
+	echo $((($1 << 24) | ($2 << 16) | ($3 << 8) | $4))
+}
+
+int2ip() {
+	echo "$(($1 >> 24 & 255)).$(($1 >> 16 & 255)).$(($1 >> 8 & 255)).$(($1 & 255))"
+}
+
+netmask() {
+	local m=$(((0xffffffff << (32 - $1)) & 0xffffffff))
+	echo "$((m >> 24)).$(((m >> 16) & 255)).$(((m >> 8) & 255)).$((m & 255))"
+}
+
+# are $1 and $2 in the same /$3 ?
+same_net() {
+	local m=$(((0xffffffff << (32 - $3)) & 0xffffffff))
+	[ $(($(ip2int "$1") & m)) -eq $(($(ip2int "$2") & m)) ]
+}
+
+# the other address of the /31 or /30 that contains $1
+neighbour() {
+	local base="${1%.*}" last="${1##*.}"
+	case "$2:$((last & 3))" in
+		31:*) echo "$base.$((last ^ 1))" ;;
+		30:1) echo "$base.$((last + 1))" ;;
+		30:2) echo "$base.$((last - 1))" ;;
+		*) return 1 ;;
+	esac
+}
+
+# Addresses dnsmasq leases from $1..$2 (integers), $3 left out. It never offers
+# x.y.z.0 and x.y.z.255 of 192.0.0.0-223.255.255.255 (dhcp.c, address_allocate).
+dhcp_count() {
+	local f=$1 l=$2 n=$(($2 - $1 + 1)) lo hi r
+	lo=$((f > (192 << 24) ? f : (192 << 24)))
+	hi=$((l < (224 << 24) - 1 ? l : (224 << 24) - 1))
+	if [ "$lo" -le "$hi" ]; then
+		for r in 0 255; do
+			n=$((n - (hi - r) / 256 + (lo - 1 - r) / 256))
+		done
+	fi
+	if [ -n "$3" ] && [ "$3" -ge "$f" ] && [ "$3" -le "$l" ]; then
+		r=$(($3 & 255))
+		[ "$lo" -le "$3" ] && [ "$3" -le "$hi" ] && { [ "$r" = 0 ] || [ "$r" = 255 ]; } || n=$((n - 1))
+	fi
+	echo "$n"
+}
+
+# Section $1 is not applied: why, for 'passthrough status' (reason code, detail).
+refuse() {
+	log "$1: not applied, reason=$2${3:+ detail=$3}"
+	printf '%s\n%s\n' "$2" "$3" > "$RUN/$1.reason"
+	undo "$1"
+}
+
+# The lease time that /etc/config/dhcp has for the interface on port $1: what
+# odhcpd uses for DHCPv6 there, so that both families renew alike.
+port_leasetime() {
+	local s i d
+	for s in $(uci -q show dhcp | sed -n 's/^dhcp\.\([^.=]*\)=dhcp$/\1/p'); do
+		i=$(uci -q get "dhcp.$s.interface") || continue
+		network_get_device d "$i" || d=$(uci -q get "network.$i.device")
+		[ "$d" = "$1" ] && { uci -q get "dhcp.$s.leasetime"; return; }
+	done
+}
+
+# Fixed-IP passthrough interfaces of luci-proto-fleth (proto ipip6hp), as
+# interface:port:address. Their port and address cannot be shared with a section here.
+fleth_interfaces() {
+	local i
+	for i in $(uci -q show network | sed -n "s/^network\.\([^.=]*\)\.proto='ipip6hp'\$/\1/p"); do
+		echo "$i:$(uci -q get "network.$i.device"):$(uci -q get "network.$i.ip4ifaddr")"
+	done
+}
+
+# Remove what the last run installed for section $1. With "release" the
+# section is going away for good, so the tunnel gets its address back.
+undo() {
+	local key mode proto tunnel tdev dev pub gw nbr block table keep own taken a
+	local layout link route first last count dhcpn dhcp parp flex ups cmask cgw cdns mine lease forward locals mss
+	[ -f "$RUN/$1.state" ] || return 0
+	. "$RUN/$1.state"
+
+	ip rule del pref "$table" 2>/dev/null
+	ip route flush table "$table" 2>/dev/null
+	[ -n "$route" ] && ip route del "$route" dev "$dev" 2>/dev/null
+	[ -n "$nbr" ] && ip neigh del proxy "$nbr" dev "$dev" 2>/dev/null
+	ip addr del "$link" dev "$dev" 2>/dev/null
+	[ -n "$parp" ] && echo "$parp" > "/proc/sys/net/ipv4/conf/$dev/proxy_arp" 2>/dev/null
+
+	# $1.taken outlives a restart of this service: it says what was taken off
+	# the tunnel, and by whom (several sections may sit on one tunnel)
+	taken=$(cat "$RUN/$1.taken" 2>/dev/null)
+	if [ "$keep" = 1 ]; then
+		# swap back; the device never is without an address
+		[ -n "$taken" ] && ip addr replace $taken dev "$tdev" 2>/dev/null
+		ip addr del "$own/32" dev "$tdev" 2>/dev/null
+		rm -f "$RUN/$1.taken"
+	elif [ "$2" = release ]; then
+		# The routes through the tunnel went with the address: netifd rebuilds
+		# both. Not when netifd has another address by now (a PPPoE redial).
+		[ -n "$taken" ] && ! ip -4 -o addr show dev "$tdev" 2>/dev/null | grep -q " inet $pub[ /]" &&
+			network_get_ipaddr a "$tunnel" && [ "$a" = "$pub" ] && {
+			ifup "$tunnel" &
+			BOUNCED=1
+		}
+		rm -f "$RUN/$1.taken"
+	fi
+	rm -f "$RUN/$1.state" "$RUN/$1.conf" "$RUN/$1.pid"
+	[ "$2" = release ] && rm -f "$RUN/$1.leases"
+}
+
+# A session handed over is no uplink of this device: no default route, no DNS.
+# netifd installs routes with NLM_F_REPLACE, so the session's default route
+# would replace this device's own of the same metric, and taking the address
+# off the session then takes both. Set in the configuration, so that it holds
+# from boot on; own save directory: nothing staged elsewhere is committed.
+session_options() {
+	local o c=
+	mkdir -p "$RUN/uci"
+	for o in defaultroute peerdns; do
+		[ "$(uci -q get "network.$2.$o")" = 0 ] && continue
+		uci -q -t "$RUN/uci" set "network.$2.$o=0" && c=1
+	done
+	[ -n "$c" ] || return 0
+	uci -q -t "$RUN/uci" commit network
+	log "$1: $2 set to defaultroute 0, peerdns 0"
+	NETRELOAD=1
+}
+
+# Until then the session's default route may have replaced the router's own
+# ones; the address taken, it is gone with them. netifd holds those installed:
+# put back each default route of another interface that the kernel lacks.
+restore_default_routes() {
+	local i s dev nh m
+	for i in $(ubus list 'network.interface.*' | cut -d. -f3-); do
+		case " $TUNNELS " in *" $i "*) continue ;; esac
+		[ -z "$(uci -q get "network.$i.ip4table")" ] || continue
+		s=$(ubus call "network.interface.$i" status) || continue
+		nh=$(echo "$s" | jsonfilter -e '@.route[@.target="0.0.0.0" && @.mask=0].nexthop' | head -n 1)
+		dev=$(echo "$s" | jsonfilter -e '@.l3_device')
+		[ -n "$nh" ] && [ -n "$dev" ] || continue
+		[ -z "$(ip -4 route show default dev "$dev")" ] || continue
+		m=$(echo "$s" | jsonfilter -e '@.metric')
+		[ "$nh" = 0.0.0.0 ] && nh= || nh="via $nh"
+		ip route add default $nh dev "$dev" metric "${m:-0}" proto static &&
+			log "default route of $i put back"
+	done
+}
+
+setup() {
+	local cfg="$1" enabled tunnel dev mode address gateway gwip dhcp own lease dns
+	local tdev proto tpub keep layout take nbr router offlink src mine relay pub block
+	local base size len first last count dhcpn link route parp cmask cgw cdns flex mss table key ups a f
+	local forward locals
+
+	SEEN="$SEEN $cfg"
+	table=$((TABLE_BASE + COUNT)); COUNT=$((COUNT + 1))
+	rm -f "$RUN/$cfg.reason"
+	config_get_bool enabled "$cfg" enabled 1
+	config_get tunnel "$cfg" tunnel
+	config_get dev "$cfg" device
+	config_get mode "$cfg" mode auto
+	config_get address "$cfg" address
+	config_get gateway "$cfg" gateway private
+	config_get gwip "$cfg" gateway_ip 192.0.0.1
+	config_get_bool dhcp "$cfg" dhcp 1
+	config_get own "$cfg" own_ip
+	config_get lease "$cfg" leasetime
+	config_get dns "$cfg" dns
+
+	[ "$enabled" = 1 ] || { undo "$cfg" release; return; }
+	[ -n "$dev" ] && PORTS="$PORTS $dev"
+
+	# one port, one section; and none that luci-proto-fleth passes through itself
+	for a in $USED; do
+		[ "${a%%=*}" = "$dev" ] && { refuse "$cfg" port-in-use "${a#*=}"; return; }
+	done
+	for a in $FLETH; do
+		f=${a#*:}; f=${f%:*}
+		[ "${a%%:*}" = "$tunnel" ] && { refuse "$cfg" tunnel-is-passthrough "$tunnel"; return; }
+		[ -n "$f" ] && [ "$f" = "$dev" ] && { refuse "$cfg" port-in-use "${a%%:*}"; return; }
+	done
+	USED="$USED $dev=$cfg"
+
+	TUNNELS="$TUNNELS $tunnel"
+	[ "$(uci -q get "network.$tunnel.proto")" = pppoe ] && session_options "$cfg" "$tunnel"
+
+	# Down (a redial, say): what is applied stays, so that the port's traffic
+	# from these addresses meets the unreachable route, not another uplink.
+	network_get_device tdev "$tunnel" || {
+		log "$cfg: not applied, reason=tunnel-down detail=$tunnel"
+		printf '%s\n%s\n' tunnel-down "$tunnel" > "$RUN/$cfg.reason"
+		return
+	}
+	[ -e "/sys/class/net/$dev" ] || { refuse "$cfg" port-missing "$dev"; return; }
+	network_get_ipaddr tpub "$tunnel"
+
+	# The tunnel type follows from its protocol. For other protocols 'mode'
+	# has to say it, and must agree with the address (DS-Lite: 192.0.0.0/29).
+	network_get_protocol proto "$tunnel"
+	case "$proto" in
+		ipip6|ipip6h|pppoe) a=dedicated ;;
+		map) a=shared ;;
+		dslite) a=dslite ;;
+		fleth)	# luci-proto-fleth: MAP-E or DS-Lite
+			if is_ip4 "$tpub" && same_net "$tpub" 192.0.0.0 29; then a=dslite; else a=shared; fi ;;
+		*) a= ;;
+	esac
+	if [ -n "$a" ]; then
+		[ "$mode" = auto ] || [ "$mode" = "$a" ] ||
+			log "$cfg: '$tunnel' is a $proto tunnel, ignoring mode '$mode'"
+		mode=$a
+	else
+		case "$mode" in
+			dedicated|shared|dslite) ;;
+			auto) refuse "$cfg" unknown-protocol "$proto"; return ;;
+			*) refuse "$cfg" bad-mode "$mode"; return ;;
+		esac
+		if is_ip4 "$tpub"; then
+			same_net "$tpub" 192.0.0.0 29 && a=dslite
+			[ "$mode${a:+ $a}" = "dslite dslite" ] || { [ "$mode" != dslite ] && [ -z "$a" ]; } ||
+				{ refuse "$cfg" mode-mismatch "$mode"; return; }
+		fi
+	fi
+	keep=0
+	[ "$mode" = dslite ] && keep=1
+
+	# 'address' (fixed IP only): nothing (the tunnel's own), one address, or a block
+	pub=$tpub
+	if [ "$mode" = dedicated ]; then
+		case "$address" in
+			*/32) pub="${address%/*}" ;;
+			*/*) block=$address ;;
+			?*) pub=$address ;;
+		esac
+	fi
+	is_ip4 "$gwip" || { refuse "$cfg" bad-gateway-ip "$gwip"; return; }
+	if [ -z "$block" ]; then
+		is_ip4 "$pub" || {
+			if [ -n "$address" ] && [ "$mode" = dedicated ]; then refuse "$cfg" bad-address "$address"
+			else refuse "$cfg" no-address "$tunnel"; fi
+			return
+		}
+		[ "$pub" != "$gwip" ] || { refuse "$cfg" gateway-ip-taken "$gwip"; return; }
+	fi
+
+	# DS-Lite: the address this device uses inside the tunnel once the B4
+	# address is given away; the AFTR translates both and keeps them apart.
+	if [ "$keep" = 1 ]; then
+		[ -n "$own" ] || { own=192.0.0.3; [ "$pub" = "$own" ] && own=192.0.0.4; }
+		is_ip4 "$own" && [ "$own" != "$pub" ] || { refuse "$cfg" bad-own-ip "$own"; return; }
+	else
+		own=
+	fi
+
+	layout=single
+	if [ -n "$block" ]; then
+		len="${block#*/}"
+		case "$len" in ''|*[!0-9]*) len=0 ;; esac
+		is_ip4 "${block%/*}" && [ "$len" -ge 8 ] && [ "$len" -le 31 ] || {
+			refuse "$cfg" bad-address "$block"; return
+		}
+		size=$((1 << (32 - len)))
+		base=$(($(ip2int "${block%/*}") & ~(size - 1)))
+		block="$(int2ip $base)/$len"
+		case "$gateway" in
+			private) layout=pool ;;
+			own) layout=subnet ;;
+			*) refuse "$cfg" gateway-needs-single "$gateway"; return ;;
+		esac
+	fi
+
+	# What goes onto the downstream port, and what the other side uses.
+	#   link    this device's address on the port
+	#   route   what is reached directly on the port, where 'link' does not say
+	#   src     the addresses that are passed through
+	#   mine    the one of them this device keeps for itself, if any
+	#   take    whether the tunnel's own address is taken off the tunnel
+	#   router  the gateway of the other side; 'offlink' if it is not inside
+	#           the other side's subnet, 'nbr' if it is merely answered for
+	link="$gwip/32" take=1
+	case "$layout" in
+	single)
+		first=$pub last=$pub count=1 src=$pub route="$pub/32"
+		dhcpn=$(dhcp_count "$(ip2int "$pub")" "$(ip2int "$pub")")
+		if [ "$mode" = dslite ] && same_net "$pub" "$gwip" 29; then
+			len=29 router=$gwip	# DS-Lite has a subnet of its own, 192.0.0.0/29
+		else
+			case "$gateway" in
+				private) len=32 router=$gwip offlink=1 ;;
+				neighbour31|neighbour30)
+					len="${gateway#neighbour}"
+					nbr=$(neighbour "$pub" "$len") || { refuse "$cfg" no-neighbour "$pub/$len"; return; }
+					router=$nbr
+					;;
+				*) refuse "$cfg" gateway-needs-block "$gateway"; return ;;
+			esac
+		fi
+		cmask=$(netmask "$len")
+		;;
+	pool)
+		# Every address of the block goes downstream, each as a /32 behind
+		# the private gateway; the block is on-link on the port.
+		same_net "$gwip" "$(int2ip $base)" "$len" && { refuse "$cfg" gateway-ip-taken "$gwip"; return; }
+		[ "$dhcp" != 1 ] || [ "$size" -le "$DHCP_POOL_MAX" ] || {
+			refuse "$cfg" block-too-large "$DHCP_POOL_MAX"; return
+		}
+		first=$(int2ip $base) last=$(int2ip $((base + size - 1))) count=$size
+		dhcpn=$(dhcp_count "$base" $((base + size - 1)))
+		src=$block route=$block router=$gwip offlink=1 cmask=255.255.255.255
+		is_ip4 "$pub" && same_net "$pub" "$first" "$len" || take=0	# not one of the block: left alone
+		;;
+	subnet)
+		# An ordinary subnet: this device keeps one address as the gateway,
+		# the tunnel's own if it lies inside, else the first.
+		[ "$len" -le 30 ] || { refuse "$cfg" block-too-small "$block"; return; }
+		mine=$((base + 1))
+		if is_ip4 "$pub"; then
+			a=$(ip2int "$pub")
+			[ "$a" -gt "$base" ] && [ "$a" -lt $((base + size - 1)) ] && mine=$a
+		fi
+		first=$((base + 1)) last=$((base + size - 2)) count=$((size - 3))
+		dhcpn=$(dhcp_count "$first" "$last" "$mine")
+		[ "$first" = "$mine" ] && first=$((first + 1))
+		[ "$last" = "$mine" ] && last=$((last - 1))
+		first=$(int2ip $first) last=$(int2ip $last) mine=$(int2ip $mine)
+		src=$block route= router=$mine link="$mine/$len" take=0
+		cmask=$(netmask "$len")
+		;;
+	esac
+
+	# Inside the forwarded range, what stays local: the gateway of a subnet,
+	# and the tunnel's own address where it is kept there.
+	forward=$src
+	case "$src" in */*) ;; *) forward="$src/32" ;; esac
+	locals=$mine
+	[ "$layout" = subnet ] && is_ip4 "$pub" && [ "$pub" != "$mine" ] && same_net "$pub" "$first" "$len" &&
+		locals="$locals,$pub"
+
+	# luci-proto-fleth's fixed-IP passthrough must not hold any of these addresses
+	for a in $FLETH; do
+		f=${a##*:}
+		is_ip4 "$f" || continue
+		if [ -n "$block" ]; then same_net "$f" "$(int2ip $base)" "$len"; else [ "$f" = "$pub" ]; fi &&
+			{ refuse "$cfg" address-in-use "${a%%:*}"; return; }
+	done
+
+	# What to enter on a device that is configured by hand. With the gateway
+	# outside its subnet any address outside the handed-over ones will do,
+	# with any netmask that covers it: this device answers ARP for it.
+	cgw=$router
+	if [ "$dhcp" != 1 ] && [ -n "$offlink" ]; then
+		flex=1
+		if [ "$len" -ge 25 ]; then
+			cmask=255.255.255.0 cgw="${first%.*}.1"
+			same_net "$cgw" "$first" "$len" && cgw="${first%.*}.254"
+		else
+			cmask= cgw=		# larger than a /24: no simple suggestion
+		fi
+	fi
+
+	# DNS: what was configured, or else this device, relaying to its own
+	# resolvers (an IPoE provider's are IPv6 only).
+	for a in $dns; do
+		is_ip4 "$a" || { log "$cfg: ignoring DNS servers, '$a' is not an IPv4 address"; dns=; break; }
+	done
+	if [ "$dhcp" = 1 ] && [ -n "$dns" ]; then
+		cdns=$(echo $dns | tr ' ' ,)
+	else
+		relay=1 cdns="${link%/*}"
+	fi
+	# a device behind a session learns a new address only when it renews
+	[ -n "$lease" ] || { [ "$proto" = pppoe ] && lease=$PPP_LEASE; } || lease=$(port_leasetime "$dev")
+	case "$lease" in ''|*[!0-9smhd]*) lease=12h ;; esac
+
+	key="$mode $tunnel $tdev $dev $pub $gwip $nbr $block $table $own"
+	[ "$layout" = subnet ] && key="$key subnet"
+	[ "$dhcp" = 1 ] || key="$key static"
+	if [ "$(sed -n "s/^key='\(.*\)'\$/\1/p" "$RUN/$cfg.state" 2>/dev/null)" = "$key" ]; then
+		:
+	elif [ "$take" = 1 ] && grep -q "^mode=.* tunnel=$tunnel .* pub=$pub " "$RUN/$cfg.state" 2>/dev/null; then
+		undo "$cfg"
+	else
+		# another tunnel or address, or the address stays on the tunnel from
+		# now on: give it back. If that restarts the tunnel, its "up" event
+		# brings us here again.
+		BOUNCED=
+		undo "$cfg" release
+		[ -n "$BOUNCED" ] && return
+	fi
+
+	# Taking the last address off a device drops the routes through it:
+	# wanted where this device must not send into the tunnel any more,
+	# avoided for DS-Lite by putting its own address there first.
+	if [ "$take" = 1 ]; then
+		a=$(ip -4 -o addr show dev "$tdev" | sed -n "s/.* inet \($pub[ /].*\) scope .*/\1/p" | head -n 1)
+		[ "$keep" = 1 ] && ip addr replace "$own/32" dev "$tdev"
+		if [ -n "$a" ]; then
+			ip addr del $a dev "$tdev"
+			echo "$a" > "$RUN/$cfg.taken"
+		fi
+	fi
+
+	# With one address there is nothing else to give to a device that
+	# replaces the old one: its lease only stands while nothing happened to
+	# the port (a replugged cable or a new port may have another device).
+	if [ "$layout" = single ] && [ "$dhcp" = 1 ]; then
+		ups="$(cat "/sys/class/net/$dev/ifindex")/$(cat "/sys/class/net/$dev/carrier_up_count" 2>/dev/null)"
+		a=$(sed -n 's/.* ups=\([0-9/]*\) .*/\1/p' "$RUN/$cfg.state" 2>/dev/null)
+		[ "$a" = "$ups" ] || rm -f "$RUN/$cfg.leases"
+	fi
+
+	if [ -n "$flex" ]; then
+		parp=$(sed -n 's/.* parp=\([01]\) .*/\1/p' "$RUN/$cfg.state" 2>/dev/null)
+		[ -n "$parp" ] || parp=$(cat "/proc/sys/net/ipv4/conf/$dev/proxy_arp")
+	fi
+	mss=$(($(cat "/sys/class/net/$tdev/mtu") - 40))
+
+	cat > "$RUN/$cfg.state" <<-EOT
+		key='$key'
+		mode=$mode proto=$proto tunnel=$tunnel tdev=$tdev dev=$dev pub=$pub gw=$gwip nbr=$nbr block=$block table=$table keep=$keep own=$own
+		layout=$layout link=$link route=$route dhcp=$dhcp parp=$parp flex=$flex ups=$ups mss=$mss
+		first=$first last=$last count=$count dhcpn=$dhcpn cmask=$cmask cgw=$cgw cdns=$cdns mine=$mine lease=$lease
+		forward=$forward locals=$locals
+	EOT
+
+	ip link set "$dev" up		# required by the routes
+	ip addr replace "$link" dev "$dev"
+	[ -n "$route" ] && ip route replace "$route" dev "$dev"
+	ip route replace default dev "$tdev" table "$table"
+	# while the tunnel or session is gone (a redial), what the port sends from
+	# these addresses must not fall through to another uplink and its NAT
+	ip route replace unreachable default metric 65535 table "$table"
+	ip route replace "$src" dev "$dev" table "$table"
+	# only what the port sends: a packet from outside that claims one of the
+	# addresses must not be sent back out again
+	ip rule show pref "$table" | grep -q "from $src iif $dev lookup $table" || {
+		ip rule del pref "$table" 2>/dev/null
+		ip rule add pref "$table" from "$src" iif "$dev" lookup "$table"
+	}
+	if [ -n "$nbr" ]; then
+		ip neigh replace proxy "$nbr" dev "$dev"
+		echo 0 > "/proc/sys/net/ipv4/neigh/$dev/proxy_delay"
+	fi
+	if [ -n "$parp" ]; then
+		echo 1 > "/proc/sys/net/ipv4/conf/$dev/proxy_arp"
+		echo 0 > "/proc/sys/net/ipv4/neigh/$dev/proxy_delay"
+	fi
+
+	# The port and the tunnel need not be in any firewall zone: these rules
+	# come first in fw4's chains.
+	FWD="$FWD
+iifname \"$dev\" oifname \"$tdev\" ip saddr $src accept
+iifname \"$tdev\" oifname \"$dev\" ip daddr $src accept"
+	# devices of a private block reach each other through this device
+	[ "$layout" = pool ] && FWD="$FWD
+iifname \"$dev\" oifname \"$dev\" ip saddr $src ip daddr $src accept"
+	# The tunnel's zone may masquerade and forward ports: not for these
+	# addresses. MAP-E keeps the outbound NAT, which maps the device's
+	# ports into the port set.
+	DST="$DST
+iifname \"$tdev\" ip daddr $src accept"
+	[ "$mode" = shared ] || SRC="$SRC
+oifname \"$tdev\" ip saddr $src accept"
+	MSS="$MSS
+iifname \"$dev\" oifname \"$tdev\" tcp flags & (syn | rst) == syn tcp option maxseg size set $mss
+iifname \"$tdev\" oifname \"$dev\" tcp flags & (syn | rst) == syn tcp option maxseg size set $mss"
+	INP="$INP
+iifname \"$dev\" ip daddr ${link%/*} icmp type echo-request accept"
+	[ "$dhcp" = 1 ] && INP="$INP
+iifname \"$dev\" udp dport 67 accept"
+	if [ -n "$relay" ]; then
+		# The resolver only answers its own subnets: queries to the local address on
+		# the port look as if they came from it; conntrack returns the answers.
+		INP="$INP
+iifname \"$dev\" ip daddr ${link%/*} udp dport 53 accept
+iifname \"$dev\" ip daddr ${link%/*} tcp dport 53 accept"
+		DNS="$DNS
+iifname \"$dev\" ip daddr ${link%/*} udp dport 53 snat ip to ${link%/*}
+iifname \"$dev\" ip daddr ${link%/*} tcp dport 53 snat ip to ${link%/*}"
+	fi
+
+	if [ "$dhcp" != 1 ]; then
+		rm -f "$RUN/$cfg.conf"		# no instance: procd stops the server
+		return
+	fi
+
+	{
+		echo "# generated by /etc/init.d/passthrough for section '$cfg'"
+		echo "port=0"
+		echo "interface=$dev"
+		echo "bind-dynamic"
+		echo "dhcp-authoritative"
+		# One address is leased to any client on the port. Leases of a block are
+		# lost on reboot while its devices keep their addresses: dnsmasq pings
+		# an address before offering it.
+		[ "$layout" = single ] && echo "no-ping"
+		echo "dhcp-leasefile=$RUN/$cfg.leases"
+		case "$layout" in
+		single)
+			echo "shared-network=$dev,$pub"
+			echo "dhcp-range=$pub,$pub,$cmask,$lease"
+			;;
+		pool)
+			# one range per address, so that each client is told /32
+			a=$base
+			while [ "$a" -lt $((base + size)) ]; do
+				echo "shared-network=$dev,$(int2ip $a)"
+				echo "dhcp-range=$(int2ip $a),$(int2ip $a),255.255.255.255,$lease"
+				a=$((a + 1))
+			done
+			;;
+		subnet)
+			echo "dhcp-range=$first,$last,$cmask,$lease"
+			echo "dhcp-sequential-ip"	# lowest free address first
+			;;
+		esac
+		echo "dhcp-option=option:router,$router"
+		if [ -n "$offlink" ]; then
+			# classless routes (and Microsoft's variant) for clients that ask
+			echo "dhcp-option=option:classless-static-route,$gwip/32,0.0.0.0,0.0.0.0/0,$gwip"
+			echo "dhcp-option=249,$gwip/32,0.0.0.0,0.0.0.0/0,$gwip"
+		fi
+		echo "dhcp-option=option:dns-server,$cdns"
+	} > "$RUN/$cfg.conf"
+
+	dnsmasq --test -C "$RUN/$cfg.conf" >/dev/null 2>&1 || {
+		log "$cfg: dnsmasq rejects $RUN/$cfg.conf, no DHCP for this section"
+		printf '%s\n\n' dhcp-rejected > "$RUN/$cfg.reason"
+		return
+	}
+	procd_open_instance "$cfg"
+	procd_set_param command /usr/sbin/dnsmasq -k -C "$RUN/$cfg.conf" -x "$RUN/$cfg.pid"
+	# a server started for a port that has since been replaced, or replugged
+	# with one address to give, is of no use: have a new one then
+	procd_set_param env PORT="$(cat "/sys/class/net/$dev/ifindex")" LINK_UPS="$ups"
+	procd_set_param file "$RUN/$cfg.conf"
+	procd_set_param respawn
+	procd_close_instance
+}
+
+# Rules in another table would not stop fw4's drop or its masquerade: they go
+# into fw4's chains. fw4 includes $RUN/fw4-<chain>.nft on every start, reload
+# and restart, through the links this package has in /usr/share/nftables.d.
+# A reload makes the NPU re-check its offloaded flows: only on a change.
+load_rules() {
+	local p f v changed= drop=
+	for p in $FW4_PARTS; do
+		f="$RUN/fw4-${p%%:*}.nft"
+		eval "v=\$${p#*:}"
+		[ "${p%%:*}" = table ] && [ -n "$v" ] && v="
+chain passthrough_dns {
+	type nat hook input priority srcnat; policy accept;$v
+}"
+		if [ -z "$v" ]; then
+			[ -e "$f" ] || continue
+			rm -f "$f"
+			[ "${p%%:*}" = table ] && drop=1
+		else
+			[ "$v" = "$(cat "$f" 2>/dev/null)" ] && continue
+			echo "$v" > "$f"
+		fi
+		changed=1
+	done
+	[ -n "$changed" ] || return 0
+	fw4 -q reload || log "fw4 reload failed"
+	# a reload flushes fw4's table but keeps its chains
+	[ -z "$drop" ] || nft delete chain inet fw4 passthrough_dns 2>/dev/null
+}
+
+# Runs as an instance of its own and tells procd whenever one of the ports
+# ($0) shows up in the kernel's link notifications. The trigger at the end of
+# this file makes a reload of that: once the burst has passed, and never two
+# at a time.
+WATCH='
+	f=/var/run/passthrough/.watch
+	rm -f $f; mkfifo $f || exit 1
+	ip monitor link > $f &
+	trap "kill $! 2>/dev/null; rm -f $f; exit" TERM INT
+	while read -r a b c; do
+		[ "$a" = Deleted ] && b=$c
+		case " $0 " in *" ${b%%[@:]*} "*)
+			ubus call service event "{\"type\":\"passthrough.port\",\"data\":{}}" ;;
+		esac
+	done < $f
+	kill $! 2>/dev/null; rm -f $f
+'
+
+start_service() {
+	local f cfg
+
+	mkdir -p "$RUN"
+	COUNT=0 SEEN= PORTS= USED= FWD= INP= MSS= DST= SRC= DNS= NETRELOAD= TUNNELS=
+	FLETH=$(fleth_interfaces)
+	config_load passthrough
+	config_foreach setup ipv4
+	[ -n "$NETRELOAD" ] && { restore_default_routes; ubus call network reload; }
+
+	if [ -n "$PORTS" ]; then
+		procd_open_instance watch
+		procd_set_param command /bin/sh -c "$WATCH" "${PORTS# }"
+		procd_set_param respawn
+		procd_close_instance
+	fi
+
+	for f in "$RUN"/*.state "$RUN"/*.leases "$RUN"/*.taken "$RUN"/*.reason; do
+		[ -e "$f" ] || continue		# sections that are gone from the config
+		cfg="${f##*/}"; cfg="${cfg%.*}"
+		case " $SEEN " in *" $cfg "*) continue ;; esac
+		undo "$cfg" release
+		rm -f "$RUN/$cfg.state" "$RUN/$cfg.leases" "$RUN/$cfg.taken" "$RUN/$cfg.reason"
+	done
+	load_rules
+}
+
+stop_service() {
+	local f
+
+	# a restart only replaces the DHCP servers; start applies the rest again
+	# without taking anything down in between
+	[ -n "$RESTARTING" ] && return
+
+	for f in "$RUN"/*.state; do		# give the addresses back
+		[ -e "$f" ] || continue
+		f="${f##*/}"; undo "${f%.state}" release
+	done
+	rm -f "$RUN"/*.reason
+	FWD= INP= MSS= DST= SRC= DNS=
+	load_rules
+}
+
+restart() {
+	local f
+	RESTARTING=1
+	stop "$@"
+	RESTARTING=
+	# a device replacing the one with the single address gets it at once;
+	# the devices of a block keep theirs, and so do their leases
+	for f in "$RUN"/*.state; do
+		[ -e "$f" ] && grep -q '^layout=single ' "$f" && rm -f "${f%.state}.leases"
+	done
+	start "$@"
+}
+
+# Without this, a reload is a start. stop_service bounces tunnels, and the
+# trigger that fires after procd has dropped the service must not bring it back.
+reload_service() {
+	[ -n "$(ubus call service list '{"name":"passthrough"}' | jsonfilter -e '@.passthrough')" ] || return 0
+	start
+}
+
+service_triggers() {
+	procd_add_reload_trigger passthrough
+	# netifd puts the address back on a tunnel that comes (back) up and
+	# drops the passthrough routes: apply once more
+	procd_add_raw_trigger "interface.*.up" 200 /etc/init.d/passthrough reload
+	procd_add_raw_trigger passthrough.port 200 /etc/init.d/passthrough reload
+}

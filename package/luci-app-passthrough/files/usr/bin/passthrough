@@ -1,0 +1,144 @@
+#!/bin/sh
+# passthrough - what /etc/init.d/passthrough has set up for the 'ipv4' sections
+#
+#   passthrough        human readable
+#   passthrough json   the same as JSON ({"ipv4":{<section>:{...}}}; ubus call passthrough status)
+
+. /lib/functions.sh
+. /lib/functions/network.sh
+. /usr/share/libubox/jshn.sh
+
+RUN=/var/run/passthrough
+
+section() {
+	local cfg="$1" enabled tunnel device
+	local key mode proto tdev dev pub gw nbr block table keep own
+	local layout link route first last count dhcpn dhcp parp flex ups mss cmask cgw cdns mine lease forward locals
+	local active=0 up=0 carrier=0 reason= detail= expires mac ip name self rx tx state leases a
+
+	config_get_bool enabled "$cfg" enabled 1
+	config_get tunnel "$cfg" tunnel
+	config_get device "$cfg" device
+
+	[ -f "$RUN/$cfg.state" ] && { . "$RUN/$cfg.state"; active=1; }
+	[ -f "$RUN/$cfg.reason" ] && { read -r reason; read -r detail; } < "$RUN/$cfg.reason"
+	network_get_device tdev "$tunnel" && up=1
+	[ "$(cat "/sys/class/net/$device/carrier" 2>/dev/null)" = 1 ] && carrier=1
+
+	if [ "$active" = 1 ]; then
+		self=${own:-$mine}	# what this device itself uses, if anything
+		rx=$(cat "/sys/class/net/$tdev/statistics/rx_bytes" 2>/dev/null)
+		tx=$(cat "/sys/class/net/$tdev/statistics/tx_bytes" 2>/dev/null)
+	fi
+
+	if [ "$JSON" = 1 ]; then
+		json_add_object "$cfg"
+		json_add_boolean enabled "$enabled"
+		json_add_boolean active "$active"
+		json_add_string reason "$reason"
+		json_add_string detail "$detail"
+		json_add_boolean tunnel_up "$up"
+		json_add_boolean carrier "$carrier"
+		json_add_string tunnel "$tunnel"
+		json_add_string tunnel_device "$tdev"
+		json_add_string device "$device"
+		json_add_string mode "$mode"
+		json_add_string proto "$proto"
+		json_add_string layout "$layout"
+		json_add_string first "$first"
+		json_add_string last "$last"
+		json_add_int count "${count:-0}"
+		json_add_int dhcp_count "${dhcpn:-0}"
+		json_add_string netmask "$cmask"
+		json_add_string gateway "$cgw"
+		json_add_string dns "$cdns"
+		json_add_boolean dhcp "${dhcp:-1}"
+		json_add_string lease "$lease"
+		json_add_boolean any_gateway "${flex:-0}"
+		json_add_string own_ip "$self"
+		json_add_string forward "$forward"
+		json_add_array local
+		for a in $(echo "$locals" | tr , ' '); do json_add_string "" "$a"; done
+		json_close_array
+		json_add_int table "${table:-0}"
+		json_add_int mss "${mss:-0}"
+		json_add_string rx_bytes "$rx"
+		json_add_string tx_bytes "$tx"
+		json_add_array devices
+	else
+		echo "$cfg:"
+		if [ "$enabled" != 1 ]; then
+			echo "  disabled"
+		elif [ "$active" != 1 ]; then
+			echo "  not applied: $reason${detail:+ ($detail)}"
+		else
+			echo "  upstream        $tunnel ($tdev), $proto, $mode, routing table $table${self:+, this device itself uses $self}"
+			echo "  port            $dev (link: $carrier)"
+			if [ "$first" = "$last" ]; then
+				echo "  address         $first"
+			else
+				echo "  addresses       $first - $last ($count)"
+			fi
+			echo "  netmask         ${cmask:-any that covers the gateway}"
+			echo "  gateway         ${cgw:-any address outside of the block}${flex:+ (or any other outside of these addresses)}"
+			if [ "$dhcp" = 0 ]; then
+				echo "  DNS             any; this device relays at $cdns"
+				echo "  DHCP            off: enter the above by hand on the other side"
+			else
+				echo "  DNS             $cdns"
+				echo "  DHCP            lease time $lease${reason:+, $reason}"
+				[ "$dhcpn" -lt "$count" ] &&
+					echo "                  leases $dhcpn of $count; x.y.z.0 and x.y.z.255 of 192-223.x.y.z by hand"
+			fi
+		fi
+	fi
+
+	# Devices: whatever answers ARP on the port, and whatever holds a lease
+	# (<expiry> <mac> <address> <hostname> <client-id>). The server forgets its
+	# leases when it is restarted, the devices do not, so both are looked at.
+	if [ "$active" = 1 ]; then
+		[ "$dhcp" != 0 ] && [ -s "$RUN/$cfg.leases" ] && leases=$(cat "$RUN/$cfg.leases")
+		{
+			ip -4 neigh show dev "$dev" 2>/dev/null | awk '$2 == "lladdr" { print $1, $3, $NF }'
+			echo "$leases" | awk 'NF >= 3 { print $3, $2, "-" }'
+		} | awk '!seen[$1]++' | while read -r ip mac state; do
+			set -- $(echo "$leases" | awk -v ip="$ip" '$3 == ip { print $1, $4; exit }')
+			expires=$1 name=$2
+			[ "$name" = "*" ] && name=
+			[ "$state" = "-" ] && state=
+			if [ "$JSON" = 1 ]; then
+				echo "$ip $mac ${name:--} ${expires:--} ${state:--}"
+			else
+				echo "  device          $ip  $mac${name:+ ($name)}${state:+  $state}${expires:+  (lease)}"
+			fi
+		done > "$RUN/.devices.$$"
+		if [ "$JSON" = 1 ]; then
+			while read -r ip mac name expires state; do
+				json_add_object ""
+				json_add_string ip "$ip"
+				json_add_string mac "$mac"
+				json_add_string name "${name#-}"
+				json_add_string expires "${expires#-}"
+				json_add_string state "${state#-}"
+				json_close_object
+			done < "$RUN/.devices.$$"
+		else
+			cat "$RUN/.devices.$$"
+		fi
+		rm -f "$RUN/.devices.$$"
+	fi
+
+	if [ "$JSON" = 1 ]; then
+		json_close_array
+		json_close_object
+	fi
+}
+
+[ "$1" = json ] && JSON=1
+json_init
+json_add_object ipv4
+config_load passthrough
+config_foreach section ipv4
+json_close_object
+[ "$JSON" = 1 ] && json_dump
+exit 0

@@ -1,0 +1,18 @@
+#!/bin/sh
+# npu-flash [--dry-run] - flash this image's NPU firmware (/opt/sophos/npu-fw) onto the NPU's standby
+# root, with the checks sysupgrade uses (flash-npu-22.sh): vendor prechecks, every file verified,
+# boot env switched and read back. For a first install (the NPU still runs vendor firmware) or after
+# a failure npud reports; never run automatically. Reboot afterwards.
+set -u
+case "${1:-}" in
+'') ;;
+--dry-run) export DRY_RUN=1 ;;
+*) echo "usage: npu-flash [--dry-run]" >&2; exit 2 ;;
+esac
+. /opt/sophos/npu-fw/flash-npu-22.sh
+npu_flash_fw /opt/sophos/npu-fw
+rc=$?
+[ $rc = 0 ] || { echo "npu-flash: failed (rc $rc), see /tmp/npu-fw.log; the NPU keeps booting its current root" >&2; exit $rc; }
+[ "${DRY_RUN:-0}" = 1 ] && exit 0
+rm -f /etc/npu/npu-flash-failed
+echo "npu-flash: done; reboot to start the NPU on $(cat /opt/sophos/npu-fw/version)"

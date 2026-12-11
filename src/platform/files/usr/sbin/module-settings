@@ -1,0 +1,18 @@
+#!/bin/sh
+# called only by init/UCI reload; not exposed to rpcd
+. /usr/lib/npu/settings.sh
+/usr/sbin/boardctl check npu >/dev/null 2>&1 || exit 0
+# npu.ko subsystem parameters: /sys/module/npu/parameters/<subsystem>_<parameter>
+P=/sys/module/npu/parameters
+for setting in brnh ruleev lifmode l2fwd; do
+ [ -w "$P/${setting}_enable" ] || continue
+ previous=$(cat "$P/${setting}_enable")
+ for kv in $(npu_params "$setting"); do
+  echo "${kv#*=}" > "$P/${setting}_${kv%%=*}" || exit 1
+ done
+ if [ "$setting" = lifmode ] && [ "$(cfg_bool lifmode.enabled 1)" = 1 ] && [ "$previous" != Y ] && [ "$previous" != 1 ]; then
+  echo 1 > "$P/lifmode_resync" || exit 1
+ fi
+done
+# dscpkeep is a subsystem switch, not a parameter: 1 starts it, 0 stops it
+[ ! -w "$P/dscpkeep" ] || cfg_bool dscpkeep.enabled 1 > "$P/dscpkeep" || exit 1

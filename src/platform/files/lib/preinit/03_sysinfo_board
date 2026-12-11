@@ -1,0 +1,10 @@
+# Model names for /tmp/sysinfo. This kernel has no DMI sysfs, so the native 02_sysinfo leaves them
+# empty; identify from the raw SMBIOS table instead (DMI only, the NPU is not up yet). sysinit
+# corrects it from the NPU board number later. Writes nothing on failure.
+do_xgs_sysinfo() {
+	[ -x /usr/sbin/boardctl ] || return 0
+	/usr/sbin/boardctl sysinfo early >/dev/null 2>&1
+	return 0
+}
+
+boot_hook_add preinit_main do_xgs_sysinfo

@@ -1,0 +1,2869 @@
+# XGS WebUI translations (zh_Hans).
+msgid ""
+msgstr ""
+"Content-Type: text/plain; charset=UTF-8\n"
+"Content-Transfer-Encoding: 8bit\n"
+"Language: zh_Hans\n"
+"Plural-Forms: nplurals=1; plural=0;\n"
+
+#: www/luci-static/resources/platform/common.js:19 www/luci-static/resources/platform/common.js:23 www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/status/include/12_sensors.js:61
+msgid "Switch ASIC"
+msgstr "交换芯片"
+
+#: www/luci-static/resources/platform/common.js:19
+msgid "Switch ASIC (CPU attached)"
+msgstr "交换ASIC（CPU 接入）"
+
+#: www/luci-static/resources/platform/common.js:20
+msgid "NPU (bond)"
+msgstr "NPU（聚合）"
+
+#: www/luci-static/resources/platform/common.js:21
+msgid "NPU (CPU attached)"
+msgstr "NPU（CPU 接入）"
+
+#: www/luci-static/resources/platform/common.js:21
+msgid "Switch ASIC + NPU"
+msgstr "交换ASIC + NPU"
+
+#: www/luci-static/resources/platform/common.js:22 www/luci-static/resources/platform/common.js:168 www/luci-static/resources/platform/common.js:263 www/luci-static/resources/view/network/switchctl.js:733 www/luci-static/resources/view/system/poe.js:62
+msgid "Unknown"
+msgstr "未知"
+
+#: www/luci-static/resources/platform/common.js:22
+msgid "Pending"
+msgstr "待生效"
+
+#: www/luci-static/resources/platform/common.js:23 www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Flood"
+msgstr "泛洪"
+
+#: www/luci-static/resources/platform/common.js:23
+msgid "Routed (no switching)"
+msgstr "路由（不经交换）"
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "NPU offload: disabled"
+msgstr "NPU 卸载：已关闭"
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "NPU offload: status unknown"
+msgstr "NPU 卸载：状态未知"
+
+#: www/luci-static/resources/platform/common.js:30
+msgid "Device offload: status unknown"
+msgstr "设备卸载：状态未知"
+
+#: www/luci-static/resources/platform/common.js:31
+msgid "Address: not configured"
+msgstr "地址：未配置"
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: down"
+msgstr "接口：未启动"
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: status unknown"
+msgstr "接口：状态未知"
+
+#: www/luci-static/resources/platform/common.js:32
+msgid "Interface: status unreadable"
+msgstr "接口：状态无法读取"
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device offload: not supported (device type)"
+msgstr "设备卸载：不支持（设备类型）"
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device offload: disabled"
+msgstr "设备卸载：已关闭"
+
+#: www/luci-static/resources/platform/common.js:33
+msgid "Device: down"
+msgstr "设备：未启动"
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device: no status"
+msgstr "设备：无状态"
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device topology: unknown"
+msgstr "设备拓扑：未知"
+
+#: www/luci-static/resources/platform/common.js:34
+msgid "Device offload: support unknown"
+msgstr "设备卸载：支持情况未知"
+
+#: www/luci-static/resources/platform/common.js:35
+msgid "Bridge offload: disabled"
+msgstr "网桥卸载：已关闭"
+
+#: www/luci-static/resources/platform/common.js:35
+msgid "Offload: not supported (QinQ)"
+msgstr "卸载：不支持（QinQ）"
+
+#: www/luci-static/resources/platform/common.js:36
+msgid "WAN offload: not active"
+msgstr "WAN 卸载：未生效"
+
+#: www/luci-static/resources/platform/common.js:36 www/luci-static/resources/platform/common.js:38
+msgid "WAN offload: status unknown"
+msgstr "WAN 卸载：状态未知"
+
+#: www/luci-static/resources/platform/common.js:37 www/luci-static/resources/platform/common.js:38
+msgid "WAN offload: status inconsistent"
+msgstr "WAN 卸载：状态不一致"
+
+#: www/luci-static/resources/platform/common.js:37
+msgid "WAN offload: not supported (address family)"
+msgstr "WAN 卸载：不支持（协议族）"
+
+#: www/luci-static/resources/platform/common.js:38 www/luci-static/resources/platform/common.js:42
+msgid "WAN offload: status unreadable"
+msgstr "WAN 卸载：状态无法读取"
+
+#: www/luci-static/resources/platform/common.js:39
+msgid "Acceleration service: not running"
+msgstr "加速服务：未运行"
+
+#: www/luci-static/resources/platform/common.js:39
+msgid "WAN offload: resources exhausted"
+msgstr "WAN 卸载：资源耗尽"
+
+#: www/luci-static/resources/platform/common.js:40
+msgid "WAN offload: not supported (underlying device)"
+msgstr "WAN 卸载：不支持（底层设备）"
+
+#: www/luci-static/resources/platform/common.js:40
+msgid "Offload: suspended (policy commit failed)"
+msgstr "卸载：暂停（策略提交失败）"
+
+#: www/luci-static/resources/platform/common.js:41
+msgid "WAN offload: not supported (device is a bridge or bond member)"
+msgstr "WAN 卸载：不支持（设备是网桥或聚合的成员）"
+
+#: www/luci-static/resources/platform/common.js:41
+msgid "WAN offload: not supported (no front port in the bridge)"
+msgstr "WAN 卸载：不支持（网桥中没有前面板端口）"
+
+#: www/luci-static/resources/platform/common.js:42
+msgid "WAN offload: not supported (bridge without PVID)"
+msgstr "WAN 卸载：不支持（网桥没有 PVID）"
+
+#: www/luci-static/resources/platform/common.js:43
+msgid "WAN offload: waiting for the peer on a bridge port"
+msgstr "WAN 卸载：等待对端出现在网桥端口上"
+
+#: www/luci-static/resources/platform/common.js:44
+msgid "WAN offload: not active (bridge port VLAN not registered in the NPU)"
+msgstr "WAN 卸载：未生效（网桥端口的 VLAN 未在 NPU 中注册）"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Configuration: error"
+msgstr "配置：错误"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Status: outdated"
+msgstr "状态：已过期"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Status: not available"
+msgstr "状态：不可用"
+
+#: www/luci-static/resources/platform/common.js:45
+msgid "Service: not running"
+msgstr "服务：未运行"
+
+#: www/luci-static/resources/platform/common.js:46
+msgid "Bond offload: status unavailable"
+msgstr "聚合卸载：状态不可用"
+
+#: www/luci-static/resources/platform/common.js:46
+msgid "Bond offload: not active (non-NPU member ports)"
+msgstr "聚合卸载：未生效（含非 NPU 成员端口）"
+
+#: www/luci-static/resources/platform/common.js:47
+msgid "Bond offload: not active (member offload disabled)"
+msgstr "聚合卸载：未生效（成员卸载已关闭）"
+
+#: www/luci-static/resources/platform/common.js:47
+msgid "Bond offload: not active (queue override)"
+msgstr "聚合卸载：未生效（队列覆盖）"
+
+#: www/luci-static/resources/platform/common.js:48
+msgid "Bond offload: not supported (bond mode)"
+msgstr "聚合卸载：不支持（聚合模式）"
+
+#: www/luci-static/resources/platform/common.js:48
+msgid "Bond: no active member"
+msgstr "聚合：无活动成员"
+
+#: www/luci-static/resources/platform/common.js:49
+msgid "Switching: router (NPU port)"
+msgstr "交换：按网络配置处理（NPU 端口）"
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "Switching: CPU (stacked VLAN device in the bridge)"
+msgstr "交换：CPU（网桥成员是叠加 VLAN 子设备）"
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "Switching: CPU (bond mode or members the NPU cannot follow)"
+msgstr "交换：CPU（bond 模式或成员口 NPU 无法跟随）"
+
+#: www/luci-static/resources/platform/common.js:51
+msgid "NPU: restarted"
+msgstr "NPU：已重启"
+
+#: www/luci-static/resources/platform/common.js:52
+msgid "Switch control: disabled"
+msgstr "交换机控制：已关闭"
+
+#: www/luci-static/resources/platform/common.js:52 www/luci-static/resources/platform/common.js:53
+msgid "Switch ASIC: no port in use"
+msgstr "交换芯片：无使用中的端口"
+
+#: www/luci-static/resources/platform/common.js:53
+msgid "Switch service: not running"
+msgstr "交换服务：未运行"
+
+#: www/luci-static/resources/platform/common.js:53
+msgid "Switch status: not confirmed"
+msgstr "交换状态：未确认"
+
+#: www/luci-static/resources/platform/common.js:54
+msgid "Port mode: update failed"
+msgstr "端口模式：更新失败"
+
+#: www/luci-static/resources/platform/common.js:54
+msgid "VLAN: CPU only"
+msgstr "VLAN：仅 CPU"
+
+#: www/luci-static/resources/platform/common.js:55
+msgid "Forwarding: CPU"
+msgstr "转发：CPU"
+
+#: www/luci-static/resources/platform/common.js:56
+msgid "Hardware bridging: kernel module missing"
+msgstr "硬件桥接：缺少内核模块"
+
+#: www/luci-static/resources/platform/common.js:56
+msgid "Hardware bridging: updating"
+msgstr "硬件桥接：更新中"
+
+#: www/luci-static/resources/platform/common.js:57
+msgid "Hardware bridging: disabled"
+msgstr "硬件桥接：已关闭"
+
+#: www/luci-static/resources/platform/common.js:57 www/luci-static/resources/platform/common.js:58
+msgid "Hardware bridging: verification failed (CPU forwarding)"
+msgstr "硬件桥接：校验失败（CPU 转发）"
+
+#: www/luci-static/resources/platform/common.js:58
+msgid "Hardware bridging: status unknown"
+msgstr "硬件桥接：状态未知"
+
+#: www/luci-static/resources/platform/common.js:59
+msgid "Switch ASIC: configuration restored (external change)"
+msgstr "交换芯片：配置已恢复（外部修改）"
+
+#: www/luci-static/resources/platform/common.js:59
+msgid "Control frames: not delivered to router"
+msgstr "控制帧：未送达路由器"
+
+#: www/luci-static/resources/platform/common.js:60
+msgid "Multicast snooping: not active (IGMPv3/MLDv2 required)"
+msgstr "组播侦听：未生效（需 IGMPv3/MLDv2）"
+
+#: www/luci-static/resources/platform/common.js:60
+msgid "Control frames to router: disabled"
+msgstr "控制帧上送路由器：已关闭"
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation: updating"
+msgstr "链路聚合：更新中"
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation: status unknown"
+msgstr "链路聚合：状态未知"
+
+#: www/luci-static/resources/platform/common.js:61
+msgid "Link aggregation monitor: not running"
+msgstr "链路聚合监视：未运行"
+
+#: www/luci-static/resources/platform/common.js:62
+msgid "Hardware aggregation: inactive (CPU forwarding)"
+msgstr "硬件聚合：未生效（CPU 转发）"
+
+#: www/luci-static/resources/platform/common.js:63
+msgid "Multicast snooping: status unknown"
+msgstr "组播侦听：状态未知"
+
+#: www/luci-static/resources/platform/common.js:63
+msgid "Multicast snooping: inactive (no querier), multicast sent to all ports"
+msgstr "组播侦听：未生效，没有查询器，组播发往所有端口"
+
+#: www/luci-static/resources/platform/common.js:64
+msgid "Multicast snooping: inactive (no port to snoop), multicast sent to all ports"
+msgstr "组播侦听：未生效，没有可侦听的端口，组播发往所有端口"
+
+#: www/luci-static/resources/platform/common.js:64
+msgid "Multicast snooping: stopped (flooding)"
+msgstr "组播侦听：已停止（泛洪）"
+
+#: www/luci-static/resources/platform/common.js:65
+msgid "Multicast snooping: limited (port carries router VLANs)"
+msgstr "组播侦听：受限（端口承载路由 VLAN）"
+
+#: www/luci-static/resources/platform/common.js:65
+msgid "Multicast snooping: limited (port shared with unsnooped VLAN)"
+msgstr "组播侦听：受限（端口与未侦听 VLAN 共用）"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "QoS: status unknown"
+msgstr "QoS：状态未知"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "QoS: status unreadable"
+msgstr "QoS：状态无法读取"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "Port: disabled"
+msgstr "端口：已禁用"
+
+#: www/luci-static/resources/platform/common.js:66
+msgid "Configuration: not applied"
+msgstr "配置：未生效"
+
+#: www/luci-static/resources/platform/common.js:67
+msgid "Router bridge: not present"
+msgstr "路由网桥：不存在"
+
+#: www/luci-static/resources/platform/common.js:67
+msgid "Forwarding: CPU (VLAN configuration)"
+msgstr "转发：CPU（VLAN 配置）"
+
+#: www/luci-static/resources/platform/common.js:68
+msgid "Port: in use by router"
+msgstr "端口：已被网络配置占用"
+
+#: www/luci-static/resources/platform/common.js:69
+msgid "VLAN ID: in use by router, switch VLAN not applied"
+msgstr "VLAN ID：已被网络配置占用，交换机 VLAN 未生效"
+
+#: www/luci-static/resources/platform/common.js:70
+msgid "Port: reserved by a locked switch VLAN (router side not applied in the switch chip)"
+msgstr "端口：已被锁定的交换机 VLAN 占用（网络配置未写入交换芯片）"
+
+#: www/luci-static/resources/platform/common.js:71
+msgid "VLAN ID: reserved by a locked switch VLAN (router VLAN not applied in the switch chip)"
+msgstr "VLAN ID：已被锁定的交换机 VLAN 占用（网络配置中的 VLAN 未写入交换芯片）"
+
+#: www/luci-static/resources/platform/common.js:72
+msgid "Ports: shared with a CPU-only router VLAN (port removed from the switch VLAN)"
+msgstr "端口：与网络配置中仅经 CPU 的 VLAN 共用（该端口已从交换机 VLAN 移除）"
+
+#: www/luci-static/resources/platform/common.js:73
+msgid "Switch VLAN: one port left. The port stays up but forwards nothing until another port joins."
+msgstr "交换机 VLAN：只剩一个端口。端口保持开启，加入其他端口之前不转发。"
+
+#: www/luci-static/resources/platform/common.js:74
+msgid "Port: unmanaged (in router bridge)"
+msgstr "端口：不受管（在路由网桥中）"
+
+#: www/luci-static/resources/platform/common.js:74
+msgid "Port: in multiple router bridges"
+msgstr "端口：属于多个路由网桥"
+
+#: www/luci-static/resources/platform/common.js:75
+msgid "Port: untagged in multiple router VLANs"
+msgstr "端口：在多个路由 VLAN 中为 Untagged"
+
+#: www/luci-static/resources/platform/common.js:76
+msgid "Forwarding: CPU (fewer than two STP forwarding ports)"
+msgstr "转发：CPU（STP 转发端口少于两个）"
+
+#: www/luci-static/resources/platform/common.js:77
+msgid "Forwarding: CPU (STP)"
+msgstr "转发：CPU（STP）"
+
+#: www/luci-static/resources/platform/common.js:77
+msgid "STP: not supported in switch-only VLANs"
+msgstr "STP：仅交换 VLAN 不支持"
+
+#: www/luci-static/resources/platform/common.js:78
+msgid "Forwarding: CPU (STP state not synchronized)"
+msgstr "转发：CPU（STP 状态未同步）"
+
+#: www/luci-static/resources/platform/common.js:78
+msgid "Forwarding: CPU (RSTP)"
+msgstr "转发：CPU（RSTP）"
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "STP: port blocking"
+msgstr "STP：端口阻塞"
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "Forwarding: CPU (SQM shaping)"
+msgstr "转发：CPU（SQM 限速）"
+
+#: www/luci-static/resources/platform/common.js:79
+msgid "Shaping: NPU (SQM)"
+msgstr "整形：NPU（SQM）"
+
+#: www/luci-static/resources/platform/common.js:80
+msgid "Hardware shaping: not applied (NPU shaping on the port)"
+msgstr "硬件限速：未下发（该口由 NPU 整形）"
+
+#: www/luci-static/resources/platform/common.js:80
+msgid "Forwarding: CPU (Linux bond member)"
+msgstr "转发：CPU（Linux bond 成员口）"
+
+#: www/luci-static/resources/platform/common.js:81
+msgid "Switch VLAN member: not in router bridge"
+msgstr "交换机 VLAN 成员：不在路由网桥中"
+
+#: www/luci-static/resources/platform/common.js:81
+msgid "VLAN ID: conflicts with PVID"
+msgstr "VLAN ID：与 PVID 冲突"
+
+#: www/luci-static/resources/platform/common.js:82
+msgid "Router bridge: ambiguous"
+msgstr "路由网桥：匹配不唯一"
+
+#: www/luci-static/resources/platform/common.js:82
+msgid "VLAN: fewer than two ports"
+msgstr "VLAN：端口少于两个"
+
+#: www/luci-static/resources/platform/common.js:83
+msgid "Status: pending apply"
+msgstr "状态：待应用"
+
+#: www/luci-static/resources/platform/common.js:83
+msgid "Status: removed"
+msgstr "状态：已移除"
+
+#: www/luci-static/resources/platform/common.js:89
+#, javascript-format
+msgid "%s %s/%s, handle %s (%s)"
+msgstr "%s %s/%s，句柄 %s（%s）"
+
+#: www/luci-static/resources/platform/common.js:93
+msgid "Switch ASIC forwarding: off (firewall rules match the bridged traffic of member ports)"
+msgstr "交换芯片转发：关闭（防火墙规则匹配成员端口的桥接流量）"
+
+#: www/luci-static/resources/platform/common.js:94
+msgid "Switch ASIC forwarding: off (bridge firewall check in progress)"
+msgstr "交换芯片转发：关闭（网桥防火墙判定更新中）"
+
+#: www/luci-static/resources/platform/common.js:95
+msgid "Switch ASIC forwarding: off (bridge firewall check unavailable)"
+msgstr "交换芯片转发：关闭（网桥防火墙判定不可用）"
+
+#: www/luci-static/resources/platform/common.js:96
+#, javascript-format
+msgid "Switch ASIC forwarding: off (firewall rule %s may act on bridged traffic)"
+msgstr "交换芯片转发：关闭（防火墙规则 %s 可能作用于桥接流量）"
+
+#: www/luci-static/resources/platform/common.js:102
+msgid "Unrecognized reason"
+msgstr "未识别原因"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Root"
+msgstr "根"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Designated"
+msgstr "指定"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Alternate"
+msgstr "替代"
+
+#: www/luci-static/resources/platform/common.js:106
+msgid "Backup"
+msgstr "备份"
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Blocking"
+msgstr "阻塞"
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Listening"
+msgstr "监听"
+
+#: www/luci-static/resources/platform/common.js:107
+msgctxt "STP port state"
+msgid "Learning"
+msgstr "学习"
+
+#: www/luci-static/resources/platform/common.js:107
+msgid "Forwarding"
+msgstr "转发"
+
+#: www/luci-static/resources/platform/common.js:107 www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/system/fancontrol.js:82
+msgid "Disabled"
+msgstr "已禁用"
+
+#: www/luci-static/resources/platform/common.js:108
+msgid "Dynamic"
+msgstr "动态"
+
+#: www/luci-static/resources/platform/common.js:108 www/luci-static/resources/view/network/switchctl.js:642
+msgid "Static"
+msgstr "静态"
+
+#: www/luci-static/resources/platform/common.js:108
+msgctxt "MAC entry type"
+msgid "Local"
+msgstr "本机"
+
+#: www/luci-static/resources/platform/common.js:108 www/luci-static/resources/view/network/switchctl.js:702
+msgid "Multicast"
+msgstr "组播"
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "Kernel"
+msgstr "内核"
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/network/switchctl.js:571
+msgid "Router"
+msgstr "网络配置"
+
+#: www/luci-static/resources/platform/common.js:109 www/luci-static/resources/view/network/switchctl.js:182 src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:3
+msgid "Switch"
+msgstr "交换机"
+
+#: www/luci-static/resources/platform/common.js:110
+msgid "Steered"
+msgstr "已分流"
+
+#: www/luci-static/resources/platform/common.js:110
+msgid "Partly steered"
+msgstr "部分分流"
+
+#: www/luci-static/resources/platform/common.js:110 www/luci-static/resources/view/network/turboacc.js:144
+msgid "RSS"
+msgstr "RSS"
+
+#: www/luci-static/resources/platform/common.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:63 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:75 package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:24
+msgid "PPPoE passthrough"
+msgstr "PPPoE 直通"
+
+#: www/luci-static/resources/platform/common.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:142 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:154 package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:15
+msgid "IPv4 passthrough"
+msgstr "IPv4 直通"
+
+#: www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/network/switchctl.js:567
+msgid "Normal"
+msgstr "正常"
+
+#: www/luci-static/resources/platform/common.js:167 www/luci-static/resources/view/network/switchctl.js:275 www/luci-static/resources/view/network/switchctl.js:733
+msgid "Not connected"
+msgstr "未连接"
+
+#: www/luci-static/resources/platform/common.js:168
+msgid "Fault"
+msgstr "故障"
+
+#: www/luci-static/resources/platform/common.js:168
+msgid "Starting"
+msgstr "启动中"
+
+#: www/luci-static/resources/platform/common.js:168 www/luci-static/resources/view/network/switchctl.js:368 www/luci-static/resources/view/network/switchctl.js:567 www/luci-static/resources/view/status/syslog_persistent.js:58 www/luci-static/resources/view/system/fancontrol.js:87
+msgid "Warning"
+msgstr "警告"
+
+#: www/luci-static/resources/platform/common.js:192
+msgid "No entries"
+msgstr "无表项"
+
+#: www/luci-static/resources/platform/common.js:204
+msgid "Collecting data..."
+msgstr "正在收集数据…"
+
+#: www/luci-static/resources/platform/common.js:206
+msgid "Status retrieval failed"
+msgstr "状态获取失败"
+
+#: www/luci-static/resources/platform/common.js:223 www/luci-static/resources/preload/switch-conflicts.js:80
+msgid "Cancel"
+msgstr "取消"
+
+#: www/luci-static/resources/platform/common.js:249
+#, javascript-format
+msgid "Changed ports: %s"
+msgstr "受影响端口：%s"
+
+#: www/luci-static/resources/platform/common.js:250
+msgid "Now"
+msgstr "当前"
+
+#: www/luci-static/resources/platform/common.js:250
+msgid "After"
+msgstr "应用后"
+
+#: www/luci-static/resources/platform/common.js:250 www/luci-static/resources/platform/common.js:256 www/luci-static/resources/view/network/switchctl.js:773 www/luci-static/resources/view/network/switchctl.js:774 www/luci-static/resources/view/network/switchctl.js:775
+msgid "Reason"
+msgstr "原因"
+
+#: www/luci-static/resources/platform/common.js:252
+msgid "Forwarding paths: unchanged"
+msgstr "转发路径：无变化"
+
+#: www/luci-static/resources/platform/common.js:256 www/luci-static/resources/platform/common.js:258 www/luci-static/resources/view/network/switchctl.js:204 www/luci-static/resources/view/network/switchctl.js:557 www/luci-static/resources/view/network/switchctl.js:582 www/luci-static/resources/view/network/switchctl.js:587 www/luci-static/resources/view/network/switchctl.js:752 www/luci-static/resources/view/network/switchctl.js:773 www/luci-static/resources/view/network/turboacc.js:213 www/luci-static/resources/view/system/poe.js:41
+msgid "Port"
+msgstr "端口"
+
+#: www/luci-static/resources/platform/common.js:258 www/luci-static/resources/view/network/switchctl.js:557
+msgid "Conflict"
+msgstr "冲突"
+
+#: www/luci-static/resources/platform/common.js:259
+msgid "Configuration invalid"
+msgstr "配置无效"
+
+#: www/luci-static/resources/platform/common.js:259
+msgid "Close"
+msgstr "关闭"
+
+#: www/luci-static/resources/platform/common.js:260
+msgid "Change preview"
+msgstr "变更预览"
+
+#: www/luci-static/resources/platform/common.js:260
+msgid "Apply"
+msgstr "应用"
+
+#: www/luci-static/resources/platform/common.js:263
+msgid "Management connection affected"
+msgstr "管理连接受影响"
+
+#: www/luci-static/resources/platform/common.js:263
+#, javascript-format
+msgid "Management port/VLAN: %s"
+msgstr "管理端口/VLAN：%s"
+
+#: www/luci-static/resources/platform/common.js:264
+msgid "Changes are rolled back automatically if the connection is lost."
+msgstr "连接中断时会自动回滚更改。"
+
+#: www/luci-static/resources/platform/common.js:264
+msgid "Confirm"
+msgstr "确认"
+
+#: www/luci-static/resources/platform/common.js:280
+#, javascript-format
+msgid "Board model: not identified (%s)"
+msgstr "机型：未识别（%s）"
+
+#: www/luci-static/resources/platform/vlan.js:29
+#, javascript-format
+msgid "Bridge %s not found"
+msgstr "网桥 %s 不存在"
+
+#: www/luci-static/resources/platform/vlan.js:65
+#, javascript-format
+msgid "Bridge %s already exists"
+msgstr "网桥 %s 已存在"
+
+#: www/luci-static/resources/platform/vlan.js:78 www/luci-static/resources/view/network/switchctl.js:499
+#, javascript-format
+msgid "Device %s in use by interface %s"
+msgstr "设备 %s 已被接口 %s 占用"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:75
+msgid "Switch VLAN conflicts"
+msgstr "交换机 VLAN 冲突"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:76
+msgid "The pending network changes conflict with switch VLANs:"
+msgstr "待应用的网络更改与交换机 VLAN 冲突："
+
+#: www/luci-static/resources/preload/switch-conflicts.js:78 www/luci-static/resources/preload/switch-conflicts.js:134
+msgid "See Network → Switch → VLAN for details."
+msgstr "详见“网络 → 交换机 → VLAN”。"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:81
+msgid "Apply anyway"
+msgstr "仍然应用"
+
+#: www/luci-static/resources/preload/switch-conflicts.js:134
+msgid "This change conflicts with switch VLANs:"
+msgstr "此更改与交换机 VLAN 冲突："
+
+#: www/luci-static/resources/view/network/switchctl.js:22 www/luci-static/resources/view/system/fancontrol.js:138
+msgid "Default"
+msgstr "默认"
+
+#: www/luci-static/resources/view/network/switchctl.js:32 www/luci-static/resources/view/network/switchctl.js:323 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:374
+msgid "On"
+msgstr "开"
+
+#: www/luci-static/resources/view/network/switchctl.js:32 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:374 www/luci-static/resources/view/network/switchctl.js:410 www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/turboacc.js:104 www/luci-static/resources/view/network/turboacc.js:119
+msgid "Off"
+msgstr "关"
+
+#: www/luci-static/resources/view/network/switchctl.js:32
+#, javascript-format
+msgid "Default (%s)"
+msgstr "默认（%s）"
+
+#: www/luci-static/resources/view/network/switchctl.js:82
+msgid "Front panel"
+msgstr "前面板"
+
+#: www/luci-static/resources/view/network/switchctl.js:227 www/luci-static/resources/view/network/switchctl.js:286 www/luci-static/resources/view/network/switchctl.js:733
+msgid "Connected"
+msgstr "已连接"
+
+#: www/luci-static/resources/view/network/switchctl.js:232
+msgid "EEPROM checksum error"
+msgstr "EEPROM 校验错误"
+
+#: www/luci-static/resources/view/network/switchctl.js:233
+msgid "Unrecognized EEPROM"
+msgstr "无法识别的 EEPROM"
+
+#: www/luci-static/resources/view/network/switchctl.js:233
+msgid "100M modules are not supported"
+msgstr "不支持 100M 模块"
+
+#: www/luci-static/resources/view/network/switchctl.js:234
+msgid "Unsupported module"
+msgstr "不支持的模块"
+
+#: www/luci-static/resources/view/network/switchctl.js:238
+msgid "No module"
+msgstr "无模块"
+
+#: www/luci-static/resources/view/network/switchctl.js:239
+msgid "Unknown module"
+msgstr "未知模块"
+
+#: www/luci-static/resources/view/network/switchctl.js:252
+#, javascript-format
+msgid "Experimental: %s"
+msgstr "实验性：%s"
+
+#: www/luci-static/resources/view/network/switchctl.js:285 www/luci-static/resources/view/network/switchctl.js:677
+msgid "None"
+msgstr "无"
+
+#: www/luci-static/resources/view/network/switchctl.js:286
+msgid "Cable"
+msgstr "线缆"
+
+#: www/luci-static/resources/view/network/switchctl.js:286
+msgid "Not detected"
+msgstr "未检测到"
+
+#: www/luci-static/resources/view/network/switchctl.js:287
+msgid "Parameters"
+msgstr "参数"
+
+#: www/luci-static/resources/view/network/switchctl.js:288
+msgid "Flow control"
+msgstr "流控"
+
+#: www/luci-static/resources/view/network/switchctl.js:288
+msgid "Control lines"
+msgstr "控制线"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:328 www/luci-static/resources/view/network/switchctl.js:752
+msgid "Description"
+msgstr "描述"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:331 www/luci-static/resources/view/network/switchctl.js:752
+msgid "Link"
+msgstr "链路"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:752
+msgid "L2 forwarding"
+msgstr "二层转发"
+
+#: www/luci-static/resources/view/network/switchctl.js:297 www/luci-static/resources/view/network/switchctl.js:752
+msgid "L3 forwarding"
+msgstr "三层转发"
+
+#: www/luci-static/resources/view/network/switchctl.js:299
+msgid "Errors"
+msgstr "错误"
+
+#: www/luci-static/resources/view/network/switchctl.js:299
+msgid "Drops"
+msgstr "丢弃"
+
+#: www/luci-static/resources/view/network/switchctl.js:300
+msgid "STP"
+msgstr "STP"
+
+#: www/luci-static/resources/view/network/switchctl.js:300
+msgid "Module"
+msgstr "模块"
+
+#: www/luci-static/resources/view/network/switchctl.js:313
+msgid "Overview"
+msgstr "概览"
+
+#: www/luci-static/resources/view/network/switchctl.js:313 www/luci-static/resources/view/network/switchctl.js:325 www/luci-static/resources/view/network/switchctl.js:411 www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:625 www/luci-static/resources/view/network/switchctl.js:753 www/luci-static/resources/view/system/poe.js:27
+msgid "Ports"
+msgstr "端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:313 www/luci-static/resources/view/network/turboacc.js:263
+msgid "Interfaces"
+msgstr "接口"
+
+#: www/luci-static/resources/view/network/switchctl.js:317
+msgid "Switch control"
+msgstr "交换机控制"
+
+#: www/luci-static/resources/view/network/switchctl.js:318 www/luci-static/resources/view/network/switchctl.js:327 www/luci-static/resources/view/network/switchctl.js:420 www/luci-static/resources/view/network/switchctl.js:658 www/luci-static/resources/view/system/fancontrol.js:134
+msgid "General settings"
+msgstr "常规设置"
+
+#: www/luci-static/resources/view/network/switchctl.js:319 www/luci-static/resources/view/network/switchctl.js:330 www/luci-static/resources/view/network/switchctl.js:638 www/luci-static/resources/view/network/switchctl.js:642
+msgid "Enable"
+msgstr "启用"
+
+#: www/luci-static/resources/view/network/switchctl.js:320
+msgid "Configuration mode"
+msgstr "配置模式"
+
+#: www/luci-static/resources/view/network/switchctl.js:320 www/luci-static/resources/view/network/switchctl.js:349 www/luci-static/resources/view/network/switchctl.js:353 www/luci-static/resources/view/network/switchctl.js:355 www/luci-static/resources/view/network/switchctl.js:364 www/luci-static/resources/view/network/switchctl.js:374
+msgid "Automatic"
+msgstr "自动"
+
+#: www/luci-static/resources/view/network/switchctl.js:320 www/luci-static/resources/view/network/switchctl.js:364
+msgid "Manual"
+msgstr "手动"
+
+#: www/luci-static/resources/view/network/switchctl.js:321
+msgid "Automatic mode follows the bridges and VLANs in Network → Interfaces."
+msgstr "自动模式根据“网络 → 接口”中的网桥和 VLAN 生成配置。"
+
+#: www/luci-static/resources/view/network/switchctl.js:322 www/luci-static/resources/view/network/switchctl.js:323 www/luci-static/resources/view/network/switchctl.js:519
+msgid "Hardware forwarding"
+msgstr "硬件转发"
+
+#: www/luci-static/resources/view/network/switchctl.js:324
+msgid "Unmanaged ports"
+msgstr "不受管端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:326 www/luci-static/resources/view/network/switchctl.js:601 www/luci-static/resources/view/network/switchctl.js:676 www/luci-static/resources/view/network/switchctl.js:687 www/luci-static/resources/view/system/poe.js:30
+#, javascript-format
+msgid "Port %s"
+msgstr "端口 %s"
+
+#: www/luci-static/resources/view/network/switchctl.js:329
+msgid "Up to 64 bytes, no control characters"
+msgstr "最多 64 字节，不能包含控制字符"
+
+#: www/luci-static/resources/view/network/switchctl.js:349
+msgid "Interface mode"
+msgstr "接口模式"
+
+#: www/luci-static/resources/view/network/switchctl.js:353
+msgid "Speed"
+msgstr "速率"
+
+#: www/luci-static/resources/view/network/switchctl.js:355
+msgid "Auto-negotiation"
+msgstr "自协商"
+
+#: www/luci-static/resources/view/network/switchctl.js:357
+msgid "2.5 Gbit/s unavailable"
+msgstr "2.5 Gbit/s 不可用"
+
+#: www/luci-static/resources/view/network/switchctl.js:357
+msgid "Module not supported by this port"
+msgstr "此端口不支持该模块"
+
+#: www/luci-static/resources/view/network/switchctl.js:358
+msgid "Link speed differs from the setting"
+msgstr "链路速率与设置不符"
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+#, javascript-format
+msgid "%s, auto-negotiation on"
+msgstr "%s，自协商开"
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+#, javascript-format
+msgid "%s, auto-negotiation off"
+msgstr "%s，自协商关"
+
+#: www/luci-static/resources/view/network/switchctl.js:363
+msgid "No link"
+msgstr "无链路"
+
+#: www/luci-static/resources/view/network/switchctl.js:364
+msgid "Network device settings"
+msgstr "网络设备设置"
+
+#: www/luci-static/resources/view/network/switchctl.js:368
+msgid "Current link"
+msgstr "当前链路"
+
+#: www/luci-static/resources/view/network/switchctl.js:368
+msgctxt "Speed source"
+msgid "Source"
+msgstr "来源"
+
+#: www/luci-static/resources/view/network/switchctl.js:374
+msgid "Laser when port disabled"
+msgstr "端口关闭时激光"
+
+#: www/luci-static/resources/view/network/switchctl.js:378
+msgid "All ports"
+msgstr "全部端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:378
+#, javascript-format
+msgid "LEDs flash for %d s"
+msgstr "指示灯闪烁 %d 秒"
+
+#: www/luci-static/resources/view/network/switchctl.js:382 www/luci-static/resources/view/network/switchctl.js:398
+msgid "LED"
+msgstr "指示灯"
+
+#: www/luci-static/resources/view/network/switchctl.js:383
+msgid "Locate"
+msgstr "定位"
+
+#: www/luci-static/resources/view/network/switchctl.js:397
+#, javascript-format
+msgid "Expecting: %s"
+msgstr "期待：%s"
+
+#: www/luci-static/resources/view/network/switchctl.js:399 www/luci-static/resources/view/network/switchctl.js:400
+msgid "Status LED"
+msgstr "状态灯"
+
+#: www/luci-static/resources/view/network/switchctl.js:403
+msgid "Locate all ports"
+msgstr "定位全部端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:404 www/luci-static/resources/view/network/switchctl.js:767
+msgid "Clear fault"
+msgstr "清除故障"
+
+#: www/luci-static/resources/view/network/switchctl.js:406 www/luci-static/resources/view/network/switchctl.js:407
+msgid "Night mode"
+msgstr "夜间模式"
+
+#: www/luci-static/resources/view/network/switchctl.js:408
+msgid "Start time"
+msgstr "开始时间"
+
+#: www/luci-static/resources/view/network/switchctl.js:409
+msgid "End time"
+msgstr "结束时间"
+
+#: www/luci-static/resources/view/network/switchctl.js:410
+msgid "Status LED at night"
+msgstr "夜间状态灯"
+
+#: www/luci-static/resources/view/network/switchctl.js:410
+msgid "Faults only"
+msgstr "仅显示故障"
+
+#: www/luci-static/resources/view/network/switchctl.js:417
+msgid "Switch VLANs"
+msgstr "交换机 VLAN"
+
+#: www/luci-static/resources/view/network/switchctl.js:419
+msgid "New VLAN"
+msgstr "新建 VLAN"
+
+#: www/luci-static/resources/view/network/switchctl.js:443 www/luci-static/resources/view/network/switchctl.js:581
+msgid "VLAN ID"
+msgstr "VLAN ID"
+
+#: www/luci-static/resources/view/network/switchctl.js:445
+msgid "VLAN ID already in use"
+msgstr "VLAN ID 已被占用"
+
+#: www/luci-static/resources/view/network/switchctl.js:473
+#, javascript-format
+msgid "Port %s: both untagged and tagged"
+msgstr "端口 %s：同时配置为 Untagged 和 Tagged"
+
+#: www/luci-static/resources/view/network/switchctl.js:476
+#, javascript-format
+msgid "Port %s: PVID already set by another VLAN"
+msgstr "端口 %s：PVID 已由其他 VLAN 设置"
+
+#: www/luci-static/resources/view/network/switchctl.js:485
+#, javascript-format
+msgctxt "passthrough"
+msgid "Port %s: in use by %s"
+msgstr "端口 %s：已被 %s占用"
+
+#: www/luci-static/resources/view/network/switchctl.js:486
+#, javascript-format
+msgid "Port %s: in use by %s"
+msgstr "端口 %s：已被 %s 占用"
+
+#: www/luci-static/resources/view/network/switchctl.js:494
+msgid "Untagged ports"
+msgstr "Untagged 端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:495
+msgid "Tagged ports"
+msgstr "Tagged 端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:496
+msgid "Local"
+msgstr "本地"
+
+#: www/luci-static/resources/view/network/switchctl.js:507 www/luci-static/resources/view/network/switchctl.js:563
+msgid "Locked"
+msgstr "锁定"
+
+#: www/luci-static/resources/view/network/switchctl.js:508
+msgid "Available for switch-only VLANs (Local off). Router configuration cannot use the ports or VLAN ID of a locked VLAN. On a conflict, the router side is not applied to the switch chip."
+msgstr "仅适用于纯交换 VLAN（本地关闭）。网络配置不能占用锁定 VLAN 的端口和 VLAN ID，发生冲突时，网络配置不写入交换芯片。"
+
+#: www/luci-static/resources/view/network/switchctl.js:516 www/luci-static/resources/view/network/switchctl.js:624
+msgid "Bridge"
+msgstr "网桥"
+
+#: www/luci-static/resources/view/network/switchctl.js:520 www/luci-static/resources/view/network/turboacc.js:173 www/luci-static/resources/view/network/turboacc.js:263 www/luci-static/resources/view/system/fancontrol.js:297 www/luci-static/resources/view/system/poe.js:48 www/luci-static/resources/view/system/poe.js:104
+msgid "Status"
+msgstr "状态"
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/turboacc.js:188
+msgid "Device"
+msgstr "设备"
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:753 www/luci-static/resources/view/network/turboacc.js:106 www/luci-static/resources/view/network/turboacc.js:188
+msgid "Interface"
+msgstr "接口"
+
+#: www/luci-static/resources/view/network/switchctl.js:541 www/luci-static/resources/view/network/switchctl.js:568
+msgid "Forwarding path"
+msgstr "转发路径"
+
+#: www/luci-static/resources/view/network/switchctl.js:548
+msgid "No router device on front ports"
+msgstr "前面板端口无路由设备"
+
+#: www/luci-static/resources/view/network/switchctl.js:551
+msgid "Router configuration kept, switch VLAN not applied"
+msgstr "保留网络配置，交换机 VLAN 未生效"
+
+#: www/luci-static/resources/view/network/switchctl.js:552
+msgid "Locked switch VLAN kept, router side not applied in the switch chip"
+msgstr "保留锁定的交换机 VLAN，网络配置未写入交换芯片"
+
+#: www/luci-static/resources/view/network/switchctl.js:553
+msgid "Locked switch VLAN kept, router VLAN not applied in the switch chip"
+msgstr "保留锁定的交换机 VLAN，网络配置中的 VLAN 未写入交换芯片"
+
+#: www/luci-static/resources/view/network/switchctl.js:554
+msgid "Router configuration kept, port removed from the switch VLAN"
+msgstr "保留网络配置，端口已从交换机 VLAN 移除"
+
+#: www/luci-static/resources/view/network/switchctl.js:555
+msgid "Router configuration kept, switch VLAN left with one port"
+msgstr "保留网络配置，交换机 VLAN 保留一个端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgid "Conflicts"
+msgstr "冲突"
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgctxt "Conflict source"
+msgid "Source"
+msgstr "来源"
+
+#: www/luci-static/resources/view/network/switchctl.js:557
+msgid "Result"
+msgstr "结果"
+
+#: www/luci-static/resources/view/network/switchctl.js:558
+msgid "Not enforced (manual mode)"
+msgstr "未执行（手动模式）"
+
+#: www/luci-static/resources/view/network/switchctl.js:559
+msgid "Router configuration kept"
+msgstr "保留网络配置"
+
+#: www/luci-static/resources/view/network/switchctl.js:559
+msgid "No router bridge"
+msgstr "无路由网桥"
+
+#: www/luci-static/resources/view/network/switchctl.js:565
+#, javascript-format
+msgid "Bridge %s is not part of any network"
+msgstr "网桥 %s 不属于任何网络"
+
+#: www/luci-static/resources/view/network/switchctl.js:566
+msgid "Not applied"
+msgstr "未生效"
+
+#: www/luci-static/resources/view/network/switchctl.js:571
+msgid "VLAN"
+msgstr "VLAN"
+
+#: www/luci-static/resources/view/network/switchctl.js:571
+msgid "Network → Interfaces"
+msgstr "网络 → 接口"
+
+#: www/luci-static/resources/view/network/switchctl.js:574
+msgid "MAC address aging"
+msgstr "MAC 地址老化"
+
+#: www/luci-static/resources/view/network/switchctl.js:575
+msgid "Aging time (s)"
+msgstr "老化时间 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:576
+msgid "4–956 s, 300 s by default."
+msgstr "取值 4–956 秒，默认 300 秒。"
+
+#: www/luci-static/resources/view/network/switchctl.js:577
+msgid "Effective aging time (s)"
+msgstr "实际老化时间 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:578
+msgid "Static MAC addresses"
+msgstr "静态 MAC 地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:579
+msgid "New static MAC address"
+msgstr "新建静态 MAC 地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:580 www/luci-static/resources/view/network/switchctl.js:587
+msgid "MAC address"
+msgstr "MAC 地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:584
+msgid "Filter"
+msgstr "筛选"
+
+#: www/luci-static/resources/view/network/switchctl.js:587
+msgid "Type"
+msgstr "类型"
+
+#: www/luci-static/resources/view/network/switchctl.js:587
+msgid "Age (s)"
+msgstr "老化时间 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:591
+msgid "No matching entry"
+msgstr "无匹配表项"
+
+#: www/luci-static/resources/view/network/switchctl.js:591
+msgid "No learned address"
+msgstr "无已学习地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:595
+msgid "MAC address table"
+msgstr "MAC 地址表"
+
+#: www/luci-static/resources/view/network/switchctl.js:595
+msgid "Learned MAC addresses"
+msgstr "已学习的 MAC 地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:596
+msgid "Refresh"
+msgstr "刷新"
+
+#: www/luci-static/resources/view/network/switchctl.js:600 www/luci-static/resources/view/network/switchctl.js:699
+msgid "Port protection"
+msgstr "端口防护"
+
+#: www/luci-static/resources/view/network/switchctl.js:602 www/luci-static/resources/view/network/switchctl.js:603
+msgid "Port isolation"
+msgstr "端口隔离"
+
+#: www/luci-static/resources/view/network/switchctl.js:604
+msgid "Storm control"
+msgstr "风暴抑制"
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Broadcast (kbit/s)"
+msgstr "广播 (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Multicast (kbit/s)"
+msgstr "组播 (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:606
+msgid "Unknown unicast (kbit/s)"
+msgstr "未知单播 (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:607
+msgid "Range 64–2500000 kbit/s. Leave empty for no limit."
+msgstr "取值 64–2500000 kbit/s，留空表示不限速。"
+
+#: www/luci-static/resources/view/network/switchctl.js:610
+msgid "BPDU filter"
+msgstr "BPDU 过滤"
+
+#: www/luci-static/resources/view/network/switchctl.js:615 www/luci-static/resources/view/network/switchctl.js:700
+msgid "Spanning tree"
+msgstr "生成树"
+
+#: www/luci-static/resources/view/network/switchctl.js:616
+msgid "Hardware forwarding with STP"
+msgstr "STP 下硬件转发"
+
+#: www/luci-static/resources/view/network/switchctl.js:617
+msgid "Hardware forwarding with RSTP"
+msgstr "RSTP 下硬件转发"
+
+#: www/luci-static/resources/view/network/switchctl.js:620
+msgid "Bridges"
+msgstr "网桥"
+
+#: www/luci-static/resources/view/network/switchctl.js:623
+#, javascript-format
+msgid "Bridge %s"
+msgstr "网桥 %s"
+
+#: www/luci-static/resources/view/network/switchctl.js:627
+msgid "Bridge priority"
+msgstr "网桥优先级"
+
+#: www/luci-static/resources/view/network/switchctl.js:628
+msgid "Forward delay (s)"
+msgstr "转发延迟 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:629
+msgid "Hello time (s)"
+msgstr "Hello 时间 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:630
+msgid "Max age (s)"
+msgstr "最大老化时间 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:631
+msgid "Port states"
+msgstr "端口状态"
+
+#: www/luci-static/resources/view/network/switchctl.js:635 www/luci-static/resources/view/network/switchctl.js:636
+msgid "Port mirroring"
+msgstr "端口镜像"
+
+#: www/luci-static/resources/view/network/switchctl.js:638
+msgid "Observing port"
+msgstr "观察端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:639
+msgid "Mirrored ports (ingress)"
+msgstr "镜像端口（入方向）"
+
+#: www/luci-static/resources/view/network/switchctl.js:639
+msgid "Mirrored ports (egress)"
+msgstr "镜像端口（出方向）"
+
+#: www/luci-static/resources/view/network/switchctl.js:640
+msgid "Link aggregation"
+msgstr "链路聚合"
+
+#: www/luci-static/resources/view/network/switchctl.js:641
+#, javascript-format
+msgid "Aggregation group %s"
+msgstr "聚合组 %s"
+
+#: www/luci-static/resources/view/network/switchctl.js:642 www/luci-static/resources/view/network/turboacc.js:101 www/luci-static/resources/view/system/fancontrol.js:137
+msgid "Mode"
+msgstr "模式"
+
+#: www/luci-static/resources/view/network/switchctl.js:643
+msgid "Member ports"
+msgstr "成员端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:644
+msgid "Trunk ID"
+msgstr "Trunk ID"
+
+#: www/luci-static/resources/view/network/switchctl.js:644
+msgid "Range 0–15."
+msgstr "取值 0–15。"
+
+#: www/luci-static/resources/view/network/switchctl.js:645
+msgid "Bond device"
+msgstr "聚合设备"
+
+#: www/luci-static/resources/view/network/switchctl.js:650 www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/switchctl.js:659
+msgid "IGMP/MLD snooping"
+msgstr "IGMP/MLD 侦听"
+
+#: www/luci-static/resources/view/network/switchctl.js:651 www/luci-static/resources/view/network/switchctl.js:661 www/luci-static/resources/view/network/switchctl.js:664
+msgid "Querier"
+msgstr "查询器"
+
+#: www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Unknown multicast"
+msgstr "未知组播"
+
+#: www/luci-static/resources/view/network/switchctl.js:652 www/luci-static/resources/view/network/switchctl.js:663
+msgid "Router ports only"
+msgstr "仅网络配置端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:653
+msgid "Snooping per VLAN"
+msgstr "按 VLAN 侦听"
+
+#: www/luci-static/resources/view/network/switchctl.js:662
+msgid "Fast leave"
+msgstr "快速离开"
+
+#: www/luci-static/resources/view/network/switchctl.js:665
+msgid "IGMP version"
+msgstr "IGMP 版本"
+
+#: www/luci-static/resources/view/network/switchctl.js:666
+msgid "MLD version"
+msgstr "MLD 版本"
+
+#: www/luci-static/resources/view/network/switchctl.js:667
+msgid "Query interval (s)"
+msgstr "查询间隔 (s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:668
+msgid "IGMP querier address"
+msgstr "IGMP 查询器地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:669
+msgid "MLD querier address"
+msgstr "MLD 查询器地址"
+
+#: www/luci-static/resources/view/network/switchctl.js:670
+msgid "Router ports"
+msgstr "网络配置端口"
+
+#: www/luci-static/resources/view/network/switchctl.js:675 www/luci-static/resources/view/network/switchctl.js:703
+msgid "QoS"
+msgstr "QoS"
+
+#: www/luci-static/resources/view/network/switchctl.js:677
+msgid "Trust mode"
+msgstr "信任模式"
+
+#: www/luci-static/resources/view/network/switchctl.js:678
+msgid "Priority source"
+msgstr "优先级来源"
+
+#: www/luci-static/resources/view/network/switchctl.js:679
+msgid "Default priority"
+msgstr "默认优先级"
+
+#: www/luci-static/resources/view/network/switchctl.js:679
+msgid "Range 0–7."
+msgstr "取值 0–7。"
+
+#: www/luci-static/resources/view/network/switchctl.js:680
+msgid "PCP-to-queue mapping"
+msgstr "PCP 队列映射"
+
+#: www/luci-static/resources/view/network/switchctl.js:681 www/luci-static/resources/view/network/switchctl.js:682
+msgid "Enter as PCP:queue, both 0–7."
+msgstr "格式为 PCP:队列，两者取值均为 0–7。"
+
+#: www/luci-static/resources/view/network/switchctl.js:683
+msgid "Scheduling"
+msgstr "调度"
+
+#: www/luci-static/resources/view/network/switchctl.js:686
+msgid "Rate limiting"
+msgstr "端口限速"
+
+#: www/luci-static/resources/view/network/switchctl.js:686
+msgid "In kbit/s. Leave empty for no limit. NPU ports can limit egress only."
+msgstr "单位 kbit/s，留空表示不限速。NPU 端口只能限制出方向。"
+
+#: www/luci-static/resources/view/network/switchctl.js:688
+msgid "Egress rate (kbit/s)"
+msgstr "出方向速率 (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:692
+#, javascript-format
+msgid "Range %d–10000000"
+msgstr "取值 %d–10000000"
+
+#: www/luci-static/resources/view/network/switchctl.js:694
+msgid "Rate counting"
+msgstr "速率计量层"
+
+#: www/luci-static/resources/view/network/switchctl.js:695
+msgid "Ingress rate (kbit/s)"
+msgstr "入方向速率 (kbit/s)"
+
+#: www/luci-static/resources/view/network/switchctl.js:696
+msgid "Ingress burst (bytes)"
+msgstr "入方向突发 (byte)"
+
+#: www/luci-static/resources/view/network/switchctl.js:701
+msgid "Mirroring and aggregation"
+msgstr "镜像与聚合"
+
+#: www/luci-static/resources/view/network/switchctl.js:724
+msgid "Unassigned"
+msgstr "未分配"
+
+#: www/luci-static/resources/view/network/switchctl.js:752
+msgid "Assigned to"
+msgstr "所属网络"
+
+#: www/luci-static/resources/view/network/switchctl.js:755 www/luci-static/resources/view/network/turboacc.js:192
+msgid "No interface on front ports"
+msgstr "前面板端口无接口"
+
+#: www/luci-static/resources/view/network/switchctl.js:767
+msgid "Status LED: fault"
+msgstr "状态灯：故障"
+
+#: www/luci-static/resources/view/network/switchctl.js:768
+#, javascript-format
+msgid "NPU fast path: restarted after failure (%s)"
+msgstr "NPU 快速转发：故障后已重启（%s）"
+
+#: www/luci-static/resources/view/network/switchctl.js:769
+#, javascript-format
+msgid "Switch configuration error: %s"
+msgstr "交换机配置错误：%s"
+
+#: www/luci-static/resources/view/network/switchctl.js:773
+msgid "QoS not applied"
+msgstr "未生效的 QoS"
+
+#: www/luci-static/resources/view/network/switchctl.js:773
+msgid "Setting"
+msgstr "设置项"
+
+#: www/luci-static/resources/view/network/switchctl.js:774
+msgid "Aggregation status"
+msgstr "链路聚合状态"
+
+#: www/luci-static/resources/view/network/switchctl.js:774
+msgid "Group"
+msgstr "聚合组"
+
+#: www/luci-static/resources/view/network/switchctl.js:774 www/luci-static/resources/view/network/switchctl.js:775
+msgctxt "Forwarding path"
+msgid "Path"
+msgstr "路径"
+
+#: www/luci-static/resources/view/network/switchctl.js:775
+msgid "Snooping status"
+msgstr "侦听状态"
+
+#: www/luci-static/resources/view/network/turboacc.js:54
+msgid "Settings"
+msgstr "设置"
+
+#: www/luci-static/resources/view/network/turboacc.js:62 www/luci-static/resources/view/network/turboacc.js:63 www/luci-static/resources/view/network/turboacc.js:143
+msgid "NPU offload"
+msgstr "NPU 卸载"
+
+#: www/luci-static/resources/view/network/turboacc.js:64
+msgid "Also controls IPsec offload and IPsec tunnel steering. Turning it off rekeys offloaded IPsec tunnels onto the CPU."
+msgstr "同时控制 IPsec 卸载和 IPsec 隧道分流。关闭后，已卸载的 IPsec 隧道会立即重协商，转由 CPU 处理。"
+
+#: www/luci-static/resources/view/network/turboacc.js:65
+msgid "PPPoE and tunnel WAN offload"
+msgstr "PPPoE 与隧道 WAN 卸载"
+
+#: www/luci-static/resources/view/network/turboacc.js:65
+msgid "Supports PPPoE, DS-Lite, MAP-E and IPIP6."
+msgstr "支持 PPPoE、DS-Lite、MAP-E 和 IPIP6。"
+
+#: www/luci-static/resources/view/network/turboacc.js:67
+msgid "WAN interfaces"
+msgstr "WAN 接口"
+
+#: www/luci-static/resources/view/network/turboacc.js:68
+msgid "All supported"
+msgstr "所有支持的接口"
+
+#: www/luci-static/resources/view/network/turboacc.js:73
+msgid "Invalid interface name"
+msgstr "接口名称无效"
+
+#: www/luci-static/resources/view/network/turboacc.js:75
+msgid "Bridging"
+msgstr "网桥"
+
+#: www/luci-static/resources/view/network/turboacc.js:76 www/luci-static/resources/view/network/turboacc.js:143
+msgid "Bridge offload"
+msgstr "网桥卸载"
+
+#: www/luci-static/resources/view/network/turboacc.js:77
+msgid "Bridge membership tracking"
+msgstr "网桥成员跟随"
+
+#: www/luci-static/resources/view/network/turboacc.js:78
+msgid "Receive queues"
+msgstr "接收队列"
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Hash mode"
+msgstr "哈希模式"
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Queue"
+msgstr "队列"
+
+#: www/luci-static/resources/view/network/turboacc.js:80
+msgid "Parser (inner PPPoE header)"
+msgstr "解析器（PPPoE 内层头）"
+
+#: www/luci-static/resources/view/network/turboacc.js:82
+msgid "Port mask"
+msgstr "端口掩码"
+
+#: www/luci-static/resources/view/network/turboacc.js:83
+#, javascript-format
+msgid "Range 0–%d."
+msgstr "取值 0–%d。"
+
+#: www/luci-static/resources/view/network/turboacc.js:85 www/luci-static/resources/view/network/turboacc.js:144
+msgid "IPsec tunnel steering"
+msgstr "IPsec 隧道分流"
+
+#: www/luci-static/resources/view/network/turboacc.js:85
+msgid "Gives each IPsec tunnel its own receive queue."
+msgstr "为每条 IPsec 隧道分配独立的接收队列。"
+
+#: www/luci-static/resources/view/network/turboacc.js:86
+msgid "Rule changes"
+msgstr "规则变更"
+
+#: www/luci-static/resources/view/network/turboacc.js:87
+msgid "Offloaded flow recheck"
+msgstr "已卸载流重检"
+
+#: www/luci-static/resources/view/network/turboacc.js:87
+msgid "Firewall and ipset changes also apply to offloaded connections."
+msgstr "防火墙和 ipset 的改动也作用于已卸载的连接。"
+
+#: www/luci-static/resources/view/network/turboacc.js:88
+msgid "Recheck delay (ms)"
+msgstr "重检延迟 (ms)"
+
+#: www/luci-static/resources/view/network/turboacc.js:89
+msgid "0–60000 ms, 200 ms by default."
+msgstr "取值 0–60000 毫秒，默认 200 毫秒。"
+
+#: www/luci-static/resources/view/network/turboacc.js:91
+msgid "Keep DSCP on offloaded flows"
+msgstr "卸载流保留 DSCP"
+
+#: www/luci-static/resources/view/network/turboacc.js:92
+msgid "Keeps the DSCP set by mangle rules after IPv4 and IPv6 flows are offloaded. ECN is not changed."
+msgstr "IPv4 和 IPv6 连接卸载后，仍保留 mangle 规则设置的 DSCP，ECN 不变。"
+
+#: www/luci-static/resources/view/network/turboacc.js:95 www/luci-static/resources/view/network/turboacc.js:97 www/luci-static/resources/view/network/turboacc.js:145
+msgid "WAN QoS"
+msgstr "WAN QoS"
+
+#: www/luci-static/resources/view/network/turboacc.js:102 www/luci-static/resources/view/network/turboacc.js:196 www/luci-static/resources/view/network/turboacc.js:200
+msgid "Hardware"
+msgstr "硬件"
+
+#: www/luci-static/resources/view/network/turboacc.js:103
+msgid "SQM (not installed)"
+msgstr "SQM（未安装）"
+
+#: www/luci-static/resources/view/network/turboacc.js:109
+msgid "WAN port"
+msgstr "WAN 端口"
+
+#: www/luci-static/resources/view/network/turboacc.js:112
+msgid "Upload (kbit/s)"
+msgstr "上行 (kbit/s)"
+
+#: www/luci-static/resources/view/network/turboacc.js:112
+msgid "Range 100–10000000 kbit/s."
+msgstr "取值 100–10000000 kbit/s。"
+
+#: www/luci-static/resources/view/network/turboacc.js:113
+msgid "Download (kbit/s)"
+msgstr "下行 (kbit/s)"
+
+#: www/luci-static/resources/view/network/turboacc.js:114
+msgid "NPU WAN port: download port required."
+msgstr "NPU WAN 端口：需指定下行端口。"
+
+#: www/luci-static/resources/view/network/turboacc.js:115
+msgid "Download port"
+msgstr "下行端口"
+
+#: www/luci-static/resources/view/network/turboacc.js:118
+msgid "Priority queuing"
+msgstr "优先级队列"
+
+#: www/luci-static/resources/view/network/turboacc.js:124 www/luci-static/resources/view/network/turboacc.js:145
+msgid "FullCone NAT"
+msgstr "全锥形 NAT"
+
+#: www/luci-static/resources/view/network/turboacc.js:125
+msgid "Using FullCone NAT can improve gaming performance effectively"
+msgstr "使用全锥形 NAT 可以有效提升游戏体验"
+
+#: www/luci-static/resources/view/network/turboacc.js:127
+msgid "Enable FullCone NAT"
+msgstr "启用全锥形 NAT"
+
+#: www/luci-static/resources/view/network/turboacc.js:128
+msgid "Excluded zones"
+msgstr "排除的区域"
+
+#: www/luci-static/resources/view/network/turboacc.js:128
+msgid "These zones keep plain masquerading."
+msgstr "这些区域仍使用普通 IP 动态伪装。"
+
+#: www/luci-static/resources/view/network/turboacc.js:143
+msgid "PPPoE and tunnel WANs"
+msgstr "PPPoE 与隧道 WAN"
+
+#: www/luci-static/resources/view/network/turboacc.js:144
+msgid "Rule recheck"
+msgstr "规则重检"
+
+#: www/luci-static/resources/view/network/turboacc.js:144
+msgid "NPU fast path"
+msgstr "NPU 快速转发"
+
+#: www/luci-static/resources/view/network/turboacc.js:145
+msgid "Unencrypted IPsec"
+msgstr "IPsec 未加密"
+
+#: www/luci-static/resources/view/network/turboacc.js:152
+msgid "kernel module nft_fullcone not loaded, masquerading kept"
+msgstr "内核模块 nft_fullcone 未加载，仍使用普通 IP 动态伪装"
+
+#: www/luci-static/resources/view/network/turboacc.js:153
+msgid "nftables without the fullcone statement, masquerading kept"
+msgstr "nftables 不支持 fullcone 语句，仍使用普通 IP 动态伪装"
+
+#: www/luci-static/resources/view/network/turboacc.js:154
+msgid "not applied, reload the firewall"
+msgstr "未生效，请重新加载防火墙"
+
+#: www/luci-static/resources/view/network/turboacc.js:157
+msgid "No zone with masquerading"
+msgstr "没有启用 IP 动态伪装的区域"
+
+#: www/luci-static/resources/view/network/turboacc.js:163
+msgid "Runtime value differs from configuration"
+msgstr "运行值与配置不一致"
+
+#: www/luci-static/resources/view/network/turboacc.js:164
+#, javascript-format
+msgid "%d active"
+msgstr "%d 个生效"
+
+#: www/luci-static/resources/view/network/turboacc.js:171
+#, javascript-format
+msgid "Steered tunnels: %d/%d"
+msgstr "已分流隧道：%d/%d"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "IPsec tunnels"
+msgstr "IPsec 隧道"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Peer"
+msgstr "对端"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Decrypt queue"
+msgstr "解密队列"
+
+#: www/luci-static/resources/view/network/turboacc.js:173
+msgid "Encrypt queue"
+msgstr "加密队列"
+
+#: www/luci-static/resources/view/network/turboacc.js:177
+msgid "Restarted after failure"
+msgstr "故障后已重启"
+
+#: www/luci-static/resources/view/network/turboacc.js:181
+#, javascript-format
+msgid "%d connections"
+msgstr "%d 个连接"
+
+#: www/luci-static/resources/view/network/turboacc.js:183
+#, javascript-format
+msgid "IPsec traffic unencrypted after source NAT: %d connections"
+msgstr "源 NAT 后 IPsec 流量未加密：%d 个连接"
+
+#: www/luci-static/resources/view/network/turboacc.js:184
+msgid "Add a NAT rule with action ACCEPT for the remote IPsec subnet under Firewall - NAT Rules, or add this section to /etc/config/firewall, then reload the firewall."
+msgstr "在“防火墙 - NAT 规则”中为对端 IPsec 子网添加动作为 ACCEPT 的 NAT 规则，或在 /etc/config/firewall 中加入下面这一段，然后重新加载防火墙。"
+
+#: www/luci-static/resources/view/network/turboacc.js:185
+msgid "Firewall - NAT Rules"
+msgstr "防火墙 - NAT 规则"
+
+#: www/luci-static/resources/view/network/turboacc.js:209
+msgid "NPU shaping"
+msgstr "NPU 整形"
+
+#: www/luci-static/resources/view/network/turboacc.js:212
+#, javascript-format
+msgid "Shaped ports: %d"
+msgstr "限速端口：%d"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "WAN QoS status"
+msgstr "WAN QoS 状态"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Shaping"
+msgstr "限速方式"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Rate"
+msgstr "速率"
+
+#: www/luci-static/resources/view/network/turboacc.js:213
+msgid "Acceleration"
+msgstr "加速"
+
+#: www/luci-static/resources/view/network/turboacc.js:231
+msgid "Rules kept on the CPU"
+msgstr "由 CPU 处理的规则"
+
+#: www/luci-static/resources/view/network/turboacc.js:232
+msgid "Connections that reach these rules are forwarded by the CPU, so the rules take effect on every packet."
+msgstr "经过这些规则的连接由 CPU 转发，规则对每个包都生效。"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Family"
+msgstr "地址族"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Firewall table"
+msgstr "防火墙表"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Chain"
+msgstr "链"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Rule"
+msgstr "规则"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Name"
+msgstr "名称"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Match / target"
+msgstr "匹配 / 动作"
+
+#: www/luci-static/resources/view/network/turboacc.js:233
+msgid "Connections"
+msgstr "连接"
+
+#: www/luci-static/resources/view/network/turboacc.js:244
+#, javascript-format
+msgid "%s, %s: rule %s"
+msgstr "%s，%s：规则 %s"
+
+#: www/luci-static/resources/view/network/turboacc.js:245
+#, javascript-format
+msgid "%s, %s: no verdict (%s)"
+msgstr "%s，%s：无判定结果（%s）"
+
+#: www/luci-static/resources/view/network/turboacc.js:247
+#, javascript-format
+msgid "%s, port %s, %s: rule %s"
+msgstr "%s，端口 %s，%s：规则 %s"
+
+#: www/luci-static/resources/view/network/turboacc.js:250
+msgid "Firewall rules may act on bridged traffic of hardware bridges"
+msgstr "防火墙规则可能作用于含硬件端口的网桥的桥接流量"
+
+#: www/luci-static/resources/view/network/turboacc.js:251
+msgid "Bridged traffic of these bridges or ports is forwarded by the NPU per connection or by the CPU, not by the switch ASIC. Limiting the rules to other interfaces restores switch ASIC forwarding."
+msgstr "以下网桥或端口的桥接流量改由 NPU 按连接转发或由 CPU 转发，不经交换芯片。将这些规则限定到其他接口后，交换芯片转发即恢复。"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:20
+msgid "Temperature monitoring"
+msgstr "温度监控"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:36 www/luci-static/resources/view/status/include/12_sensors.js:68
+msgid "CPU / Board"
+msgstr "CPU / 主板"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:38 www/luci-static/resources/view/status/include/12_sensors.js:70
+msgid "NPU / Switch ASIC"
+msgstr "NPU / 交换ASIC"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:40 www/luci-static/resources/view/status/include/12_sensors.js:72 www/luci-static/resources/view/status/include/12_sensors.js:75
+msgid "Fan"
+msgstr "风扇"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60
+msgid "CPU"
+msgstr "CPU"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60 www/luci-static/resources/view/system/fancontrol.js:31
+msgid "System"
+msgstr "系统"
+
+#: www/luci-static/resources/view/status/include/12_sensors.js:60
+msgid "Board"
+msgstr "主板"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47 www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Any"
+msgstr "任意"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "User"
+msgstr "用户"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:47
+msgid "Mail"
+msgstr "邮件"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Daemon"
+msgstr "守护进程"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Auth"
+msgstr "认证"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "Syslog"
+msgstr "系统日志"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:48
+msgid "LPR"
+msgstr "远程打印机协议"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "News"
+msgstr "消息"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "UUCP"
+msgstr "UUCP"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "Cron"
+msgstr "Cron"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:49
+msgid "Auth Priv"
+msgstr "认证权限"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "FTP"
+msgstr "FTP"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "NTP"
+msgstr "网络时间协议"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "Log audit"
+msgstr "日志审查"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:50
+msgid "Log alert"
+msgstr "日志警报"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Scheduling daemon"
+msgstr "调度守护进程"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Local 0"
+msgstr "本地 0"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:51
+msgid "Local 1"
+msgstr "本地 1"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 2"
+msgstr "本地 2"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 3"
+msgstr "本地 3"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:52
+msgid "Local 4"
+msgstr "本地 4"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 5"
+msgstr "本地 5"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 6"
+msgstr "本地 6"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:53
+msgid "Local 7"
+msgstr "本地 7"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Emergency"
+msgstr "紧急"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Alert"
+msgstr "警报"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:57
+msgid "Critical"
+msgstr "严重"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Error"
+msgstr "错误"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Notice"
+msgstr "通知"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:58
+msgid "Info"
+msgstr "信息"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:59
+msgid "Debug"
+msgstr "调试"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:133
+msgctxt "scroll to bottom (the tail) of the log file"
+msgid "Scroll to tail"
+msgstr "滚动到底部"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:135
+msgctxt "scroll to top (the head) of the log file"
+msgid "Scroll to head"
+msgstr "滚动到顶部"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:168
+msgid "Delete the saved log? The live log is not affected."
+msgstr "删除已保存的日志？实时日志不受影响。"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:172
+msgid "Saved log deleted."
+msgstr "已删除保存的日志。"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:175
+#, javascript-format
+msgid "Saved log deletion failed: %s"
+msgstr "已保存日志删除失败：%s"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:178
+msgid "Delete saved log"
+msgstr "删除保存的日志"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:181
+#, javascript-format
+msgid "Device service logs at level %s and above are kept in %s, up to %d KiB."
+msgstr "设备服务 %s 及以上级别的日志保存在 %s，最多 %d KiB。"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:182
+msgid "Log saving: not running"
+msgstr "日志保存：未运行"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:185 src/platform/files/usr/share/luci/menu.d/luci-app-logkeep.json:3
+msgid "System Log"
+msgstr "系统日志"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:188 www/luci-static/resources/view/status/syslog_persistent.js:190 www/luci-static/resources/view/status/syslog_persistent.js:194
+msgid "Not"
+msgstr "排除"
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:189
+msgid "facility:"
+msgstr "类型："
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:191
+msgid "severity:"
+msgstr "级别："
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:195
+msgid "including:"
+msgstr "包含："
+
+#: www/luci-static/resources/view/status/syslog_persistent.js:199
+msgid "Include saved log"
+msgstr "包含保存的日志"
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "System (SYSTIN)"
+msgstr "系统（SYSTIN）"
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "Board (CPUTIN)"
+msgstr "主板（CPUTIN）"
+
+#: www/luci-static/resources/view/system/fancontrol.js:30
+msgid "Board (AUXTIN1)"
+msgstr "主板（AUXTIN1）"
+
+#: www/luci-static/resources/view/system/fancontrol.js:31
+msgid "System fan"
+msgstr "系统风扇"
+
+#: www/luci-static/resources/view/system/fancontrol.js:35
+msgid "NPU overheat protection"
+msgstr "NPU 过热保护"
+
+#: www/luci-static/resources/view/system/fancontrol.js:35
+msgid "Switch ASIC overheat protection"
+msgstr "交换芯片过热保护"
+
+#: www/luci-static/resources/view/system/fancontrol.js:71
+msgid "Active curve"
+msgstr "当前曲线"
+
+#: www/luci-static/resources/view/system/fancontrol.js:76 www/luci-static/resources/view/system/fancontrol.js:90
+msgid "Fan control"
+msgstr "风扇控制"
+
+#: www/luci-static/resources/view/system/fancontrol.js:76 www/luci-static/resources/view/system/fancontrol.js:119
+msgid "No controllable fan"
+msgstr "无可控风扇"
+
+#: www/luci-static/resources/view/system/fancontrol.js:83
+msgid "Triggered"
+msgstr "已触发"
+
+#: www/luci-static/resources/view/system/fancontrol.js:84
+msgid "Not triggered"
+msgstr "未触发"
+
+#: www/luci-static/resources/view/system/fancontrol.js:90
+msgid "Not running"
+msgstr "未运行"
+
+#: www/luci-static/resources/view/system/fancontrol.js:118 www/luci-static/resources/view/system/fancontrol.js:124 src/platform/files/usr/share/luci/menu.d/luci-app-fancontrol.json:3
+msgid "Fan Control"
+msgstr "风扇控制"
+
+#: www/luci-static/resources/view/system/fancontrol.js:135
+msgid "Fan curve"
+msgstr "风扇曲线"
+
+#: www/luci-static/resources/view/system/fancontrol.js:139
+msgid "Custom"
+msgstr "自定义"
+
+#: www/luci-static/resources/view/system/fancontrol.js:142 www/luci-static/resources/view/system/fancontrol.js:230
+msgid "Default curve"
+msgstr "默认曲线"
+
+#: www/luci-static/resources/view/system/fancontrol.js:144
+msgid "Not available"
+msgstr "不可用"
+
+#: www/luci-static/resources/view/system/fancontrol.js:147
+msgid "Sensor"
+msgstr "温度来源"
+
+#: www/luci-static/resources/view/system/fancontrol.js:159
+#, javascript-format
+msgid "Point %d (°C)"
+msgstr "点 %d (°C)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:167 www/luci-static/resources/view/system/fancontrol.js:189
+#, javascript-format
+msgid "Must not be lower than point %d"
+msgstr "不得低于点 %d"
+
+#: www/luci-static/resources/view/system/fancontrol.js:172
+#, javascript-format
+msgid "Point %d duty (%%)"
+msgstr "点 %d 占空比 (%%)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:185
+#, javascript-format
+msgid "Last point must be 100%"
+msgstr "最后一个点须为 100%"
+
+#: www/luci-static/resources/view/system/fancontrol.js:215
+msgid "Values loaded; effective after save."
+msgstr "已载入；保存后生效。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:219
+msgid "Restore default"
+msgstr "恢复默认"
+
+#: www/luci-static/resources/view/system/fancontrol.js:229
+msgid "Load curve"
+msgstr "载入曲线"
+
+#: www/luci-static/resources/view/system/fancontrol.js:236
+msgid "Preset"
+msgstr "预设"
+
+#: www/luci-static/resources/view/system/fancontrol.js:237
+msgid "Quiet"
+msgstr "静音"
+
+#: www/luci-static/resources/view/system/fancontrol.js:238
+#, javascript-format
+msgid "Quiet: %s."
+msgstr "静音：%s。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:252
+msgid "Between the lower and upper temperature the minimum duty rises in proportion; at the upper temperature, or when the temperature cannot be read, it is the full minimum duty."
+msgstr "在下限温度与上限温度之间，最低占空比随温度按比例提高；达到上限温度或读不到温度时，按设定的最低占空比运转。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:254
+msgid "The switch ASIC temperature is not readable while its ports are closed; the check is skipped then."
+msgstr "交换芯片端口关闭时无法读取其温度，此时跳过该检查。"
+
+#: www/luci-static/resources/view/system/fancontrol.js:256
+msgid "Enabled"
+msgstr "已启用"
+
+#: www/luci-static/resources/view/system/fancontrol.js:260
+msgid "Upper temperature (°C)"
+msgstr "上限温度 (°C)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:264
+msgid "Lower temperature (°C)"
+msgstr "下限温度 (°C)"
+
+#: www/luci-static/resources/view/system/fancontrol.js:269
+msgid "Must be lower than upper temperature"
+msgstr "须低于上限温度"
+
+#: www/luci-static/resources/view/system/fancontrol.js:275
+#, javascript-format
+msgid "Minimum duty (%)"
+msgstr "最低占空比 (%)"
+
+#: www/luci-static/resources/view/system/poe.js:24 www/luci-static/resources/view/system/poe.js:107 src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:29
+msgid "PoE"
+msgstr "PoE"
+
+#: www/luci-static/resources/view/system/poe.js:43
+msgid "PoE power supply"
+msgstr "PoE 供电"
+
+#: www/luci-static/resources/view/system/poe.js:49 www/luci-static/resources/view/system/poe.js:113
+msgid "PoE class"
+msgstr "PoE 等级"
+
+#: www/luci-static/resources/view/system/poe.js:50 www/luci-static/resources/view/system/poe.js:81 www/luci-static/resources/view/system/poe.js:113
+msgid "Power consumption"
+msgstr "功耗"
+
+#: www/luci-static/resources/view/system/poe.js:55
+#, javascript-format
+msgid "Port %s: power cycled"
+msgstr "端口 %s：已断电重启"
+
+#: www/luci-static/resources/view/system/poe.js:58
+msgid "Power cycle"
+msgstr "断电重启"
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Valid"
+msgstr "有效"
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Short circuit"
+msgstr "短路"
+
+#: www/luci-static/resources/view/system/poe.js:62
+msgid "Open circuit"
+msgstr "开路"
+
+#: www/luci-static/resources/view/system/poe.js:65
+msgid "Detection"
+msgstr "检测"
+
+#: www/luci-static/resources/view/system/poe.js:79
+msgid "Controller"
+msgstr "控制器"
+
+#: www/luci-static/resources/view/system/poe.js:80
+msgid "Power budget"
+msgstr "功率预算"
+
+#: www/luci-static/resources/view/system/poe.js:106
+msgid "No PoE ports"
+msgstr "无 PoE 端口"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:21
+#, javascript-format
+msgid "Config (%s) validation failure"
+msgstr "配置 (%s) 验证失败"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:22
+#, javascript-format
+msgid "%s binary cannot be found"
+msgstr "找不到 %s 二进制文件"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:23
+#, javascript-format
+msgid "Resolver set support (%s) requires ipset, but ipset binary cannot be found"
+msgstr "需要 ipset 方能支持解析器集(%s)，然而找不到 ipset 二进制文件"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:24
+#, javascript-format
+msgid "The %s service is currently disabled"
+msgstr "%s 服务当前处于禁用状态"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:25 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:130
+#, javascript-format
+msgid "Policy '%s' has no source/destination parameters"
+msgstr "策略 '%s' 没有来源/目的地参数"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:26
+#, javascript-format
+msgid "Policy '%s' has no assigned DNS"
+msgstr "策略 '%s' 没有分配 DNS"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:27
+#, javascript-format
+msgid "Policy '%s' has an unknown interface"
+msgstr "策略 '%s' 有一个未知接口"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:28
+#, javascript-format
+msgid "Failed to set up '%s'"
+msgstr "设置 '%s' 失败"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:29
+#, javascript-format
+msgid "Custom user file '%s' not found or empty"
+msgstr "未找到自定义用户文件 '%s' 或该文件为空"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:30
+#, javascript-format
+msgid "Error running custom user file '%s'"
+msgstr "运行自定义用户文件 '%s' 出错"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:31
+msgid "Failed to set up any gateway"
+msgstr "未能设置任何网关"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:32
+#, javascript-format
+msgid "Skipping IPv6 policy '%s' as IPv6 support is disabled"
+msgstr "因禁用 IPv6 支持而跳过 IPv6 策略 '%s'"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:33
+#, javascript-format
+msgid "Mismatched IP family between in policy '%s'"
+msgstr "策略 '%s' 中的 IP 族不匹配"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:34 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:133
+#, javascript-format
+msgid "Unknown protocol in policy '%s'"
+msgstr "策略 '%s' 中的未知协议"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:35
+#, javascript-format
+msgid "Insertion failed for IPv4 for policy '%s'"
+msgstr "策略 '%s' IPv4 插入失败"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:36
+#, javascript-format
+msgid "Failed to resolve '%s'"
+msgstr "解析 '%s' 失败"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:37
+#, javascript-format
+msgid "Command failed: '%s'"
+msgstr "命令失败：'%s'"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:38
+#, javascript-format
+msgid "Failed to download '%s'"
+msgstr "下载 '%s' 失败"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:42
+#, javascript-format
+msgid "Resolver set (%s) is not supported on this system."
+msgstr "此系统不支持解析器集 (%s)。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:43
+#, javascript-format
+msgid "Dnsmasq instance (%s) targeted in settings, but it doesn't have its own confdir"
+msgstr "在设置中指定了 Dnsmaq 实例（%s)，但它没有自己的 confdir"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:136
+#, javascript-format
+msgid "Unknown entry in policy '%s'"
+msgstr "策略“%s”中的未知条目"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:177
+msgid "Stopped."
+msgstr "已停止。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:177
+msgid "Stopped (Disabled)."
+msgstr "已停止（已停用）。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:181
+msgid "Service Gateways"
+msgstr "服务网关"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:186
+#, javascript-format
+msgid "The %s indicates default gateway. See the %sREADME%s for details."
+msgstr "%s 表示默认网关。详情见 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:248
+msgid "Output verbosity"
+msgstr "输出详细程度"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:249
+msgid "Controls both system log and console output verbosity."
+msgstr "控制系统日志和控制台输出的详细程度。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:250
+msgid "Suppress/No output"
+msgstr "抑制/无输出"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:251
+msgid "Condensed output"
+msgstr "冷凝输出"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:255
+msgid "Strict enforcement"
+msgstr "严格执行"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:256
+#, javascript-format
+msgid "See the %sREADME%s for details."
+msgstr "详见 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:257
+msgid "Do not enforce policies when their gateway is down"
+msgstr "当网关关闭时不要执行策略"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:258
+msgid "Strictly enforce policies when their gateway is down"
+msgstr "当网关关闭时严格执行策略"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:261
+msgid "Use resolver set support for domains"
+msgstr "对域使用解析器集支持"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:262
+#, javascript-format
+msgid "The %s is not supported on this system."
+msgstr "此系统不支持 %s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:263
+#, javascript-format
+msgid "Please check the %sREADME%s before changing this option."
+msgstr "更改此选项之前，请检查 %sREADME%s 。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:265
+msgid "Dnsmasq nft set"
+msgstr "Dnsmasq nft 集"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:273
+#, javascript-format
+msgid "%sWARNING:%s Please make sure to check the %sREADME%s before changing anything in this section! Change any of the settings below with extreme caution!%s"
+msgstr "%s警告：%s在更改本节任何内容之前，请确保检查 %sREADME%s ！请非常谨慎地更改以下任何设置！%s"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:276
+msgid "Supported Interfaces"
+msgstr "支持的接口"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:277
+#, javascript-format
+msgid "Allows to specify the list of interface names to be explicitly supported by the service. Can be useful if your OpenVPN tunnels have dev option other than tun* or tap* or specific use cases of WireGuard servers. See the %sREADME%s for details."
+msgstr "允许指定服务明确支持的接口名称列表。如果OpenVPN 隧道有非 tun* 或 tap* 的 dev 选项或者特定的 WireGuard 服务器使用案例，这也许会有用。详见 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:282
+#, javascript-format
+msgid "Allows to specify the list of interface names to be ignored by the service. Can be useful for an OpenVPN server running on OpenWrt device. WireGuard servers, which have a listen_port defined, are handled automatically, do not add those here.See the %sREADME%s for details."
+msgstr "允许指定服务要忽略的接口名列表。对运行在OpenWrt 设备上的 OpenVPN 服务器可能有用。WireGuard 服务器（定义了一个 listen_port），将被自动处理，不在此添加这些。详见 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:286
+msgid "Rule Create option"
+msgstr "规则创建选项"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:287
+msgid "Select Add for -A/add and Insert for -I/Insert."
+msgstr "选择 -A/add 表示添加，I/Insert 表示插入。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:289
+msgid "Insert"
+msgstr "插入"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:293
+msgid "Force the ICMP protocol interface."
+msgstr "强制ICMP协议接口。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:294
+msgid "No Change"
+msgstr "无更改"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:298 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:307
+msgid "WAN Table FW Mark"
+msgstr "WAN 表 FW 标记"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:299
+msgid "Starting (Uplink Interface) FW Mark for marks used by the service. High starting mark is used to avoid conflict with SQM/QoS. Change with caution together with"
+msgstr "启动服务所用标记的 （上行链路接口）FW 标记。High 启动标记用于避免和 SQM/QoS 的冲突。与以下项目一起更改时请谨慎"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:300 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:305
+msgid "Service FW Mask"
+msgstr "FW 服务掩码"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:306
+msgid "FW Mask used by the service. High mask is used to avoid conflict with SQM/QoS. Change with caution together with"
+msgstr "服务使用的FW掩码。高掩码用于避免与SQM / QoS冲突。与以下项目一起更改时请谨慎"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:312
+msgid "Add Ignore Target"
+msgstr "添加忽略目标"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:313
+#, javascript-format
+msgid "Adds 'ignore' to the list of interfaces for policies. See the %sREADME%s for details."
+msgstr "将“忽略”添加到策略接口列表中。 有关详细信息，请参阅 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:319
+msgid "Supported Protocols"
+msgstr "支持的协议"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:320
+msgid "Display these protocols in protocol column in Web UI."
+msgstr "在Web UI 的协议栏中显示这些协议。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:324
+#, javascript-format
+msgid "Name, interface and at least one other field are required. Multiple local and remote addresses/devices/domains and ports can be space separated. Placeholders below represent just the format/syntax and will not be used if fields are left blank. For more information on options, check the %sREADME%s."
+msgstr "名称、接口和至少一个其他字段是必需的。多个本地和远程地址/设备/域名以及端口可以用空格分隔。下面的占位符仅代表格式/语法，如果留空这些字段则不会被使用。有关选项的更多信息，请查阅 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:340 package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:404
+msgid "Local addresses / devices"
+msgstr "本地地址/设备"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:388
+#, javascript-format
+msgid "Name, local address and remote DNS fields are required. Multiple local addresses/devices can be space separated. For more information on options, check the %sREADME%s."
+msgstr "名称、本地地址和远程 DNS 字段是必需的。多个本地地址/设备可以用空格分隔。有关选项的更多信息，请查阅 %sREADME%s。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:418
+#, javascript-format
+msgid "Set DSCP tags (in range between 1 and 63) for specific interfaces. See the %sREADME%s for details."
+msgstr "设置特定接口的DSCP标签（范围在1到63之间）。有关详细信息，请参见 %sREADME%s 。"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:424
+msgid "Custom User File Includes"
+msgstr "自定义用户文件包括"
+
+#: package/luci-app-pbr/files/www/luci-static/resources/view/pbr/overview.js:425
+#, javascript-format
+msgid "Run the following user files after setting up but before restarting DNSMASQ. See the %sREADME%s for details."
+msgstr "设置后但重新启动DNSMASQ之前，请运行以下用户文件。有关详细信息，请参见 %sREADME%s。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:24
+#, javascript-format
+msgid "Upstream interface %s: not up"
+msgstr "上游接口 %s：未连接"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:25
+#, javascript-format
+msgid "Port %s: not present"
+msgstr "端口 %s：不存在"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:26
+#, javascript-format
+msgid "Upstream interface %s: no IPv4 address"
+msgstr "上游接口 %s：无 IPv4 地址"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:27
+#, javascript-format
+msgid "Address %s: invalid"
+msgstr "地址 %s：无效"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:28
+#, javascript-format
+msgid "Private address %s: invalid"
+msgstr "私网地址 %s：无效"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:29
+#, javascript-format
+msgid "Private address %s: among the handed-over addresses"
+msgstr "私网地址 %s：与直通地址重叠"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:30
+#, javascript-format
+msgid "DS-Lite address of this device %s: invalid"
+msgstr "本设备的 DS-Lite 地址 %s：无效"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:31
+#, javascript-format
+msgid "Tunnel type: not detected for protocol %s"
+msgstr "隧道类型：无法从协议 %s 识别"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:32
+#, javascript-format
+msgid "Tunnel type %s: invalid"
+msgstr "隧道类型 %s：无效"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:33
+#, javascript-format
+msgid "Tunnel type %s: does not match the tunnel address"
+msgstr "隧道类型 %s：与隧道地址不符"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:34
+#, javascript-format
+msgid "Upstream interface %s: in use by another passthrough instance"
+msgstr "上游接口 %s：已被其他直通实例占用"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:35
+#, javascript-format
+msgid "Port: in use by %s"
+msgstr "端口：已被 %s 占用"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:36
+#, javascript-format
+msgid "Address: in use by %s"
+msgstr "地址：已被 %s 占用"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:37
+#, javascript-format
+msgid "Gateway %s: not available for a block"
+msgstr "网关 %s：不适用于地址段"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:38
+#, javascript-format
+msgid "Gateway %s: needs a block of addresses"
+msgstr "网关 %s：需要地址段"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:39
+#, javascript-format
+msgid "Gateway: no neighbouring address for %s"
+msgstr "网关：%s 没有相邻地址"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:40
+#, javascript-format
+msgid "Block: DHCP leases at most %s addresses"
+msgstr "地址段：DHCP 最多分配 %s 个地址"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:41
+#, javascript-format
+msgid "Block %s: needs /30 or larger for this gateway"
+msgstr "地址段 %s：该网关方式需要 /30 或更大"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:42
+msgid "DHCP: configuration rejected by dnsmasq"
+msgstr "DHCP：配置被 dnsmasq 拒绝"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:63
+#, javascript-format
+msgid "Port %s: no link"
+msgstr "端口 %s：未连接"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:66
+msgid "DHCP: waiting for a request"
+msgstr "DHCP：等待请求"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:66
+msgid "Downstream: no device seen"
+msgstr "下游：未发现设备"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:72 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:257
+msgid "Fixed IP"
+msgstr "固定 IP"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:83
+#, javascript-format
+msgid "Address: %s"
+msgstr "地址：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:84
+#, javascript-format
+msgid "Addresses: %s – %s (%d)"
+msgstr "地址：%s – %s（%d 个）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:85
+#, javascript-format
+msgid "Netmask: %s"
+msgstr "网络掩码：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:87
+#, javascript-format
+msgid "Gateway: %s, or any address outside these"
+msgstr "网关：%s（或这些地址以外的任意地址）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:88
+#, javascript-format
+msgid "Gateway: %s"
+msgstr "网关：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:89
+#, javascript-format
+msgid "DNS: %s"
+msgstr "DNS：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:89
+#, javascript-format
+msgid "DNS: %s (optional)"
+msgstr "DNS：%s（可选）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:90
+#, javascript-format
+msgid "DHCP: lease time %s"
+msgstr "DHCP：租约时间 %s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:90
+msgid "DHCP: off, set by hand"
+msgstr "DHCP：关闭，需手动配置"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:95
+#, javascript-format
+msgid "DHCP: %d of %d addresses; set .0 and .255 by hand"
+msgstr "DHCP：可分配 %d / %d 个地址，.0 与 .255 需手动配置"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:98
+#, javascript-format
+msgid "This device: %s"
+msgstr "本设备：%s"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:143
+msgid "Hands the IPv4 addresses of the IPv4 over IPv6 tunnel or PPPoE session to the device on the specified downstream port."
+msgstr "将 IPv4 over IPv6 隧道或 PPPoE 会话的 IPv4 地址交给下游指定端口的设备。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:151 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:187 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:72 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:122
+msgid "Unnamed instance"
+msgstr "未命名实例"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:163 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:191 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:90 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:132
+msgid "Upstream interface"
+msgstr "上游接口"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:164 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:197
+msgid "Downstream port"
+msgstr "下游端口"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:165
+msgid "Downstream settings"
+msgstr "下游设置"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:168 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:184
+msgid "RX"
+msgstr "接收"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:169 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:185
+msgid "TX"
+msgstr "发送"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:192
+msgid "Fixed IP (IPIP6), MAP-E, DS-Lite or PPPoE interface."
+msgstr "固定 IP（IPIP6）、MAP-E、DS-Lite 或 PPPoE 接口。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:198
+msgid "Port the downstream device is connected to."
+msgstr "下游设备所接的端口。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:205
+msgid "Empty for the address of the interface; a block such as 203.0.113.8/29 for several addresses."
+msgstr "留空则使用接口的地址；有多个地址时填写地址段，如 203.0.113.8/29。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:214
+msgid "For devices that do not accept a gateway outside the subnet."
+msgstr "适用于不接受子网外网关的设备。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:218
+msgid "Private address (recommended)"
+msgstr "私网地址（推荐）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:219
+msgid "Neighbouring address, /31"
+msgstr "相邻地址，/31"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:220
+msgid "Neighbouring address, /30"
+msgstr "相邻地址，/30"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:228
+msgid "For devices that do not accept a gateway outside the subnet; 3 fewer usable addresses."
+msgstr "适用于不接受子网外网关的设备，可用地址少 3 个。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:232
+msgid "Private address (recommended, every address usable)"
+msgstr "私网地址（推荐，地址全部可用）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:233
+msgid "One address as the gateway (3 fewer usable)"
+msgstr "占用一个地址作网关（可用地址少 3 个）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:238
+msgid "Addressing"
+msgstr "分配方式"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:239
+msgid "Manual addressing uses the values in the Downstream settings column."
+msgstr "手动方式按“下游设置”列中的值配置。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:246
+msgid "DNS servers"
+msgstr "DNS 服务器"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:247
+msgid "Empty for this device as DNS relay."
+msgstr "留空则由本设备中继 DNS。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:254
+msgid "Tunnel type"
+msgstr "隧道类型"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:255
+msgid "Required when the protocol of the tunnel is not recognised."
+msgstr "隧道协议无法识别时必须指定。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:264
+msgid "Private address of this device"
+msgstr "本设备的私网地址"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:265
+msgid "Gateway address on the downstream port; DHCP answers from it."
+msgstr "下游端口上的网关地址，DHCP 也从该地址应答。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/ipv4.js:271
+msgid "Same as the DHCP of this port, otherwise 12h"
+msgstr "与该端口的 DHCP 相同，否则 12h"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:21
+msgid "In use by link aggregation"
+msgstr "已被链路聚合占用"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:22
+msgid "In use by upstream interface"
+msgstr "已被上游接口占用"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:23
+msgid "In use by another PPPoE passthrough instance"
+msgstr "已被其他 PPPoE 直通实例占用"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:24
+msgid "Not on a front-panel port"
+msgstr "不在前面板端口上"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:25
+msgid "Downstream ports: limit reached"
+msgstr "下游端口：已达上限"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:26
+msgid "Link aggregation: not supported (mode)"
+msgstr "链路聚合：不支持（模式）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:27
+msgid "Link aggregation: no active member"
+msgstr "链路聚合：无活动成员"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:28
+msgid "Link aggregation: more than 8 active members"
+msgstr "链路聚合：活动成员超过 8 个"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:33
+msgid "Upstream interface: not found"
+msgstr "上游接口：不存在"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:34
+msgid "Upstream interfaces: limit reached"
+msgstr "上游接口：已达上限"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:35
+msgid "Upstream interface: no MAC address"
+msgstr "上游接口：无 MAC 地址"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:36
+msgid "Downstream ports: none usable"
+msgstr "下游端口：无可用端口"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:37
+msgid "Upstream interface: not supported (port bridged in the switch chip)"
+msgstr "上游接口：不支持（端口在交换芯片内桥接）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:38
+msgid "Upstream interface: not supported (underlying device)"
+msgstr "上游接口：不支持（底层设备）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:39
+msgid "Upstream interface: invalid device name"
+msgstr "上游接口：设备名无效"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:40
+msgid "Upstream interface: invalid VLAN ID"
+msgstr "上游接口：VLAN ID 无效"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:42
+msgid "Upstream interface: off (bridge firewall rules present)"
+msgstr "上游接口：关闭（网桥防火墙有规则）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:43
+msgid "Upstream interface: off (bridge firewall check unavailable)"
+msgstr "上游接口：关闭（网桥防火墙判定不可用）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:44
+msgid "Upstream interface: off (bridge ports blocked by spanning tree)"
+msgstr "上游接口：关闭（网桥端口被生成树阻塞）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:64
+msgid "Lets devices on the downstream ports establish their own PPPoE connections."
+msgstr "下游端口上的设备可直接建立 PPPoE 连接。"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:95 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:140
+msgid "Downstream ports"
+msgstr "下游端口"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:99 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:149
+#, javascript-format
+msgctxt "port refused"
+msgid "%s (%s)"
+msgstr "%s（%s）"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:102 package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:202
+msgid "Clients"
+msgstr "客户端"
+
+#: package/luci-app-passthrough/files/www/luci-static/resources/view/passthrough/pppoe.js:183
+msgid "Session ID"
+msgstr "会话 ID"
+
+#: src/platform/files/usr/share/luci/menu.d/luci-app-platform.json:16
+msgid "TurboACC"
+msgstr "TurboACC"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-fancontrol.json:3
+msgid "Grant access to fan control"
+msgstr "允许访问风扇控制"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-fancontrol.json:21
+msgid "Grant access to temperature and fan status display"
+msgstr "允许显示温度与风扇状态"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-logkeep.json:3
+msgid "Grant access to the persistent system log records"
+msgstr "允许访问持久化系统日志记录"
+
+#: src/platform/files/usr/share/rpcd/acl.d/luci-app-platform.json:3
+msgid "Grant access to switch and acceleration settings"
+msgstr "允许访问交换机与加速设置"
+
+#: package/luci-app-pbr/files/usr/share/rpcd/acl.d/luci-app-pbr.json:3
+msgid "Grant UCI and file access for luci-app-pbr"
+msgstr "授予 luci-app-pbr UCI 和文件访问权限"
+
+#: package/luci-app-passthrough/files/usr/share/luci/menu.d/luci-app-passthrough.json:3
+msgid "Passthrough"
+msgstr "直通"
+
+#: package/luci-app-passthrough/files/usr/share/rpcd/acl.d/luci-app-passthrough.json:3
+msgid "Grant access to the passthrough configuration and status"
+msgstr "允许访问直通配置与状态"

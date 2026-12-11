@@ -1,0 +1,112 @@
+#!/usr/bin/lua
+-- Bounded, read-only status collection; never calls apply/tick/recover/restore.
+local P=require'platform.paths'
+local B=require'platform.board'
+local j=require'luci.jsonc'
+local port,iface,npu
+local i=1
+while i<=#arg do
+ local a=arg[i]
+ if a=='--npu' then npu=true;i=i+1
+ elseif (a=='--port' or a=='--iface') and arg[i+1] and arg[i+1]:match('^[%w_.:%-]+$') then
+  if a=='--port' then port=arg[i+1] else iface=arg[i+1] end;i=i+2
+ else io.stderr:write('usage: pathstatus [--port NAME] [--iface NAME] [--npu]\n');os.exit(2) end
+end
+local RUN='/usr/libexec/runlimit'
+local function q(s) return "'"..s:gsub("'","'\\''").."'" end
+local function collect(cmd,timeout,json)
+ local ok,value=pcall(function()
+  local p=assert(io.popen(RUN..' '..timeout..' 8388608 -- /bin/sh -c '..q(cmd)..'; rc=$?; printf "\\nXGS_PATHS_RC=%s\\n" "$rc"'))
+  local raw=p:read('*a');p:close()
+  local body,rc=raw:match('^(.*)\nXGS_PATHS_RC=(%d+)\n$')
+  if not body then return {error='collector-output-invalid'} end
+  if rc~='0' then return {error=(rc=='124' and 'timeout' or ('command-exit-'..rc)),detail=body:sub(-512)} end
+  if json then
+   local parsed=j.parse(body)
+   if type(parsed)~='table' then return {error='json-parse-failed'} end
+   return {data=parsed}
+  end
+  return {data=body}
+ end)
+ return ok and value or {error='collector-failed'}
+end
+local input={}
+input.board=collect('/usr/sbin/boardctl show',5000)
+if input.board.data then
+ local first=input.board.data:match('^[^\n]*')
+ local model,why=first:match('^([%w_%-]+) unknown: (.*)$')
+ if model then input.board={data=B.empty(model,why)}
+ elseif first:match('^[%w_%-]+$') then
+  local b,err=B.load(first)
+  input.board=b and {data=B.derive(b)} or {error=err}
+ else input.board={error='board-parse-failed'} end
+end
+-- NPU-side inputs (accel, usfp, l3dev, devs, brnh, lifmode, bondnh, nhkeep, rss, prs) come from one ubus npud paths call,
+-- L2 status from ubus switchd l2_status; a daemon that is not running shows up as an error of its inputs.
+local function daemon(obj,method)
+ local ok,ub=pcall(require,'ubus')
+ local c=ok and ub.connect() or nil
+ if not c then return nil end
+ local r=c:call(obj,method,{})
+ c:close()
+ return type(r)=='table' and r or nil
+end
+local np=daemon('npud','paths')
+for _,k in ipairs({'accel','usfp','l3dev','devs','brnh','lifmode','bondnh','nhkeep','rss_state'}) do
+ input[k]=np and type(np[k])=='table' and np[k] or {error='npud-unavailable'}
+end
+-- names of the rules that keep connections on the CPU: the comment of the rule with that handle in
+-- "nft -j list chain <family> <table> <chain>", fw4's "!fw4: " prefix removed
+input.rule_names={}
+local seen,families={},{ip=true,ip6=true,inet=true,bridge=true,netdev=true,arp=true}
+local acc=type(input.accel.data)=='table' and input.accel.data or {}
+local function name_ok(v) return type(v)=='string' and #v<=64 and v:match('^[%w_.%-]+$') end
+for _,r in ipairs(type(acc.cpu_rules)=='table' and acc.cpu_rules or {}) do
+ local fam,tbl,chain=r.family,r.table,r.chain
+ local key=tostring(fam)..' '..tostring(tbl)..' '..tostring(chain)
+ if families[fam] and name_ok(tbl) and name_ok(chain) and not seen[key] then
+  seen[key]=true
+  local c=collect('/usr/sbin/nft -j list chain '..fam..' '..tbl..' '..chain,5000,true)
+  for _,o in ipairs(type(c.data)=='table' and type(c.data.nftables)=='table' and c.data.nftables or {}) do
+   local rule=type(o)=='table' and o.rule
+   if type(rule)=='table' and type(rule.handle)=='number' and type(rule.comment)=='string' then
+    local name=rule.comment:gsub('^!fw4:%s*','')
+    if name~='' then input.rule_names[key..' '..string.format('%d',rule.handle)]=name end
+   end
+  end
+ end
+end
+local l2=daemon('switchd','l2_status')
+input.l2=l2 and {data=l2} or {error='switchd-unavailable'}
+-- External commands below have individual budgets; daemon calls use the ubus timeout.
+for _,s in ipairs({
+ {'switch','/usr/sbin/switchinfo ports',90000,true},
+ {'netifd','ubus call network.interface dump',30000,true},
+ {'services','ubus call service list',5000,true},
+ {'links','/sbin/ip -j -d link show',5000,true},  -- the vendor ip JSON mixes nfmark text in; not parsable
+}) do input[s[1]]=collect(s[2],s[3],s[4]) end
+-- Hardware readback uses ML2 only when explicitly requested; ordinary polling uses npud snapshots.
+if npu then
+ input.rss=collect('/usr/sbin/rssctl status',90000)
+ input.prs=collect('/usr/sbin/prsctl status',90000)
+elseif np and type(np.rss)=='table' and np.rss.data then
+ input.rss=np.rss;input.prs=np.prs
+else
+ input.rss={error='not-queried (use --npu)'};input.prs={error='not-queried (use --npu)'}
+end
+input.now=os.time()
+local out=P.filter(P.merge(input),port,iface)
+-- jsonc versions differ on empty tables; empty lists of the fixed contract are []
+local arrays={ports=true,interfaces=true,warnings=true,reasons=true,bridges=true,vlans=true,groups=true,devices=true,refused=true,cpu_rules=true}
+local function encode(v,key)
+ if type(v)~='table' then return j.stringify(v) end
+ local parts={}
+ if #v>0 or (next(v)==nil and arrays[key]) then
+  for _,x in ipairs(v) do parts[#parts+1]=encode(x) end
+  return '['..table.concat(parts,',')..']'
+ end
+ local keys={};for k in pairs(v) do keys[#keys+1]=k end;table.sort(keys,function(a,b) return tostring(a)<tostring(b) end)
+ for _,k in ipairs(keys) do parts[#parts+1]=j.stringify(tostring(k))..':'..encode(v[k],k) end
+ return '{'..table.concat(parts,',')..'}'
+end
+io.write(encode(out)..'\n')

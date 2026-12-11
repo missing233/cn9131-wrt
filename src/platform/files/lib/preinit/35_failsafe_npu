@@ -1,0 +1,25 @@
+# Front ports are NPU netdevs created by the S15 vendor init, so failsafe has no lan port (the
+# board table's defaults.lan, via board.d/02_network) and preinit_ip cannot configure it. Bring up the minimum NPU port path in the background.
+# Without the usfp_firewall LIF mapping the port gets carrier but receives nothing.
+xgs_failsafe_npu() {
+	[ -x /opt/sophos/bin/xgs-host-startup.sh ] || return 0
+	grep -q '11ab7080' /proc/bus/pci/devices 2>/dev/null || return 0
+	(
+		echo "failsafe-npu: start uptime=$(cut -d' ' -f1 /proc/uptime)"
+		modprobe ust; modprobe sp2fp
+		/opt/sophos/bin/xgs-host-startup.sh
+		/opt/sophos/bin/xgs-pport-wait.sh
+		/opt/sophos/bin/xgs_port_mapping.sh
+		/opt/sophos/bin/xgs_pf_queue_affinity.sh init
+		modprobe usfp_firewall pf_queue_num_hint=$(/opt/sophos/bin/xgs_pf_queue_affinity.sh show | wc -l)
+		/opt/sophos/bin/xgs-ports -f 2>/dev/null | while read -r l; do
+			echo "$l" > /sys/kernel/usfp_firewall/control/set_netdev_lif_port
+		done
+		[ -e /sys/kernel/usfp_firewall/control/setup_netdev_vlans ] && echo 1 > /sys/kernel/usfp_firewall/control/setup_netdev_vlans
+		[ -n "$pi_ifname" ] && preinit_ip_config "$pi_ifname"
+		echo "failsafe-npu: done uptime=$(cut -d' ' -f1 /proc/uptime) lan=$pi_ifname"
+		echo "failsafe-npu: $pi_ifname up ($pi_ip)" > /dev/console
+	) > /tmp/failsafe-npu.log 2>&1 &
+}
+
+boot_hook_add failsafe xgs_failsafe_npu

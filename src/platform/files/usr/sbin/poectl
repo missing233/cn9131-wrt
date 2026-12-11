@@ -1,0 +1,189 @@
+#!/usr/bin/lua
+-- PoE control (PD69104 via ML2 and the NPU BSP).
+--   poectl [--rpc] status | set <Port> on|off | cycle <Port> | apply [--dry-run]
+--   poectl boot (retry every 20 s for up to 3 min, then apply)
+-- Exit: 0 ok, 1 failed (JSON error), 2 usage, 3 no PoE port; --rpc always exits 0. A local timeout
+-- only ends the client; the NPU worker finishes the BSP call and releases the hardware lock.
+local j=require'luci.jsonc'
+local P=require'platform.poe'
+local board=require'platform.board'.active()
+local poe_labels={}
+for _,l in pairs(board.poe) do poe_labels[l]=true end
+
+local RUN='/usr/libexec/runlimit'
+local ML2='/usr/lib/npu/npucmd'
+local LOCK='/var/lock/poe.lock'
+local LOCAL_TIMEOUT=30000  -- ms, local client limit
+local BOOT_INTERVAL,BOOT_LIMIT=20,180
+
+local args={}
+local rpc=false
+for _,a in ipairs(arg) do if a=='--rpc' then rpc=true else args[#args+1]=a end end
+local action=args[1]
+
+local function q(s) return "'"..tostring(s):gsub("'","'\\''").."'" end
+local function log(s,prio) os.execute('logger -p daemon.'..(prio or 'notice')..' -t poe '..q(s)) end
+local function finish(t,code)
+ io.write(assert(j.stringify(t)),'\n')
+ os.exit(rpc and 0 or code)
+end
+local function trim_tail(s) return (s:gsub('%s+$','')):sub(-300) end
+local function fail(err,code) finish({ok=false,error=err},code or 1) end
+
+-- fixed local CLI; arguments come from the validated board table, no command string goes to the NPU
+local function tool(toolargs)
+ local command
+ if toolargs=='-e' then command='poe-status'
+ else
+  local label,state=toolargs:match('^-p (%w+) %-o (%u+)$')
+  if not poe_labels[label] or (state~='ON' and state~='OFF') then return nil,'invalid-poe-operation' end
+  command='poe-set '..label..' '..state
+ end
+ local cmd=RUN..' '..LOCAL_TIMEOUT..' 262144 -- '..ML2..' '..command..' 2>&1; echo "XGS_RUN_RC=$?"'
+ local p=io.popen(cmd);if not p then return nil,'npu-popen-failed' end
+ local raw=p:read('*a') or '';p:close()
+ local body,rc=raw:match('^(.*)XGS_RUN_RC=(%d+)\n$')
+ if rc~='0' then return nil,'ml2-poe-failed (rc '..tostring(rc)..'): '..trim_tail(body or raw) end
+ return body
+end
+
+local function read_state()
+ local out,err=tool('-e');if not out then return nil,err end
+ local parsed,perr=P.parse(out);if not parsed then return nil,perr..': '..trim_tail(out) end
+ return parsed
+end
+
+local function desired()
+ local ok,uci=pcall(require,'uci')
+ local values={}
+ if ok and uci then
+  local c=uci.cursor()
+  for _,name in ipairs(board.poe_list) do
+   local typ=c:get('switchd',name)
+   if typ then values[name]={['.type']=typ,poe=c:get('switchd',name,'poe')} end
+  end
+ else
+  for _,name in ipairs(board.poe_list) do
+   local p=io.popen('uci -q get '..q('switchd.'..name..'.poe'));local v=p and p:read('*l');if p then p:close() end
+   if v then values[name]={poe=v} end
+  end
+ end
+ return P.desired(values,board)
+end
+
+local function power(label,state)
+ local out,err=tool(P.power_args(label,state))
+ if not out then return nil,err end
+ return true
+end
+
+-- serialise apply/cycle/set with boot retries and reload; every NPU call is bounded, so the lock
+-- wait is bounded
+local lockf
+local function lock()
+ local ok,nixio=pcall(require,'nixio')
+ if not ok then return end
+ lockf=nixio.open(LOCK,'w')
+ if lockf then lockf:lock('lock') end
+end
+
+local function apply(dry)
+ local st,err=read_state();if not st then return nil,err end
+ local want=desired()
+ local acts,errs=P.plan(st,board,want)
+ -- a port just switched on reads Unknown for 1-3 s: with ON in the plan, wait and re-read; switch
+ -- on only if still off
+ local has_on=false
+ for _,a in ipairs(acts) do if a.power=='ON' then has_on=true end end
+ if has_on and not dry then
+  os.execute('sleep '..P.SETTLE_SECONDS)
+  local st2,err2=read_state();if not st2 then return nil,err2 end
+  local again=P.plan(st2,board,want)
+  local still={}
+  for _,a in ipairs(again) do if a.power=='ON' then still[a.port]=true end end
+  local keep={}
+  for _,a in ipairs(acts) do if a.power=='OFF' or still[a.port] then keep[#keep+1]=a end end
+  acts=keep
+ end
+ local done={}
+ for _,a in ipairs(acts) do
+  if dry then done[#done+1]={port=a.port,power=a.power,dry_run=true}
+  else
+   local ok,e=power(a.label,a.power)
+   done[#done+1]={port=a.port,power=a.power,ok=ok==true,error=e}
+   if ok then log(a.port..' (label '..a.label..') switched '..a.power..' as configured')
+   else errs[#errs+1]=a.port..': '..tostring(e);log(a.port..' switch '..a.power..' failed: '..tostring(e),'err') end
+  end
+ end
+ return {ok=#errs==0,actions=done,errors=errs,error=#errs>0 and table.concat(errs,'; ') or nil}
+end
+
+if not ({status=1,set=1,cycle=1,apply=1,boot=1})[action] then
+ io.stderr:write('usage: poectl [--rpc] status | set <Port> on|off | cycle <Port> | apply [--dry-run] | boot\n')
+ os.exit(rpc and 0 or 2)
+end
+if #board.poe_list==0 then
+ if action=='status' then finish({ok=true,ports={},modules={},budget_w=0,reason='board-has-no-poe: '..tostring(board.model)},0) end
+ if action=='boot' or action=='apply' then os.exit(0) end
+ fail('board-has-no-poe: '..tostring(board.model),3)
+end
+
+if action=='status' then
+ local st,err=read_state()
+ if not st then
+  local want=desired();local ports={}
+  for _,n in ipairs(board.poe_list) do ports[#ports+1]={port=n,label=board.poe[n],configured=want[n]} end
+  finish({ok=false,error=err,ports=ports},1)
+ end
+ finish(P.status(st,board,desired()),0)
+elseif action=='set' then
+ local name,state=args[2],args[3]
+ local label,err=P.label(board,name);if not label then fail(err,2) end
+ if state~='on' and state~='off' then fail('state must be on or off',2) end
+ lock()
+ local ok,e=power(label,state:upper())
+ if not ok then fail(e) end
+ log(name..' (label '..label..') switched '..state:upper()..' by hand (not saved; UCI poe decides at next apply)')
+ finish({ok=true,port=name,power=state:upper()},0)
+elseif action=='cycle' then
+ local name=args[2]
+ local _,lerr=P.label(board,name);if lerr then fail(lerr,2) end
+ lock()
+ local st,err=read_state();if not st then fail(err) end
+ local label,cerr=P.cycle_check(st,board,desired(),name);if not label then fail(cerr) end
+ local t0=os.time()
+ local ok,e=power(label,'OFF');if not ok then fail('off: '..e) end
+ os.execute('sleep '..P.CYCLE_OFF_SECONDS)
+ ok,e=power(label,'ON')
+ if not ok then
+  -- retry once: a port configured on must not stay off
+  os.execute('sleep 1');ok,e=power(label,'ON')
+ end
+ if not ok then log(name..' power cycle: ON failed, port left OFF: '..tostring(e),'err');fail('on (port left off; run apply): '..e) end
+ log(name..' (label '..label..') power cycled (off '..P.CYCLE_OFF_SECONDS..' s)')
+ finish({ok=true,port=name,cycled=true,seconds=os.time()-t0},0)
+elseif action=='apply' then
+ lock()
+ local r,err=apply(args[2]=='--dry-run')
+ if not r then fail(err) end
+ finish(r,r.ok and 0 or 1)
+elseif action=='boot' then
+ -- the controller powers every port at power-on: switch the configured-off ports off again; retry
+ -- while the NPU service is not ready
+ local t0,last=os.time(),nil
+ while true do
+  lock()
+  local r,err=apply(false)
+  if lockf then lockf:lock('ulock');lockf:close();lockf=nil end
+  if r and r.ok then
+   if #r.actions>0 or last then log('boot apply done after '..(os.time()-t0)..' s, '..#r.actions..' change(s)') end
+   finish(r,0)
+  end
+  last=err or (r and r.error)
+  if os.time()-t0+BOOT_INTERVAL>BOOT_LIMIT then
+   log('boot apply gave up after '..(os.time()-t0)..' s: '..tostring(last))
+   fail('boot-gave-up: '..tostring(last))
+  end
+  os.execute('sleep '..BOOT_INTERVAL)
+ end
+end

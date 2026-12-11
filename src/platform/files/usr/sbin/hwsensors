@@ -1,0 +1,122 @@
+#!/usr/bin/lua
+-- Temperature/fan readings (read only).|  hwsensors [--rpc] [status]   x86 temperatures, fans,
+-- NPU temperatures (+ PHY/switch chip), BIOS baseline, fan service, quiet preset|  hwsensors npu
+-- NPU thermal zones only|  hwsensors npu phy   NPU zones + PHY (fan guards)
+-- The PHY page register is saved/restored around a PHY temperature read. NPU readings are cached 30
+-- s. The x86 controller is discovered at run time; the board sensors section only adds overrides.
+local j=require'luci.jsonc'
+local S=require'platform.sensors'
+local board=require'platform.board'.active()
+local cfg=board.sensors or {}
+
+local RUN='/usr/libexec/runlimit'
+local HWMON='/sys/class/hwmon'
+
+local args,rpc={},false
+for _,a in ipairs(arg) do if a=='--rpc' then rpc=true else args[#args+1]=a end end
+local action=args[1] or 'status'
+
+local function q(s) return "'"..tostring(s):gsub("'","'\\''").."'" end
+local function finish(t,code) io.write(assert(j.stringify(t)),'\n');os.exit(rpc and 0 or code) end
+local function readfile(p,n)
+ local f=io.open(p);if not f then return nil end
+ local v=f:read(n or 4096);f:close();return v
+end
+local function trim(v) return v and v:match('^%s*(.-)%s*$') end
+
+local function lsdir(d)
+ local out={};local p=io.popen('ls '..d..' 2>/dev/null')
+ if p then for l in p:lines() do out[#out+1]=l end;p:close() end
+ return out
+end
+local function read2(dir,name) return trim(readfile(dir..'/'..name,64)) end
+local function discover()
+ local chips={}
+ for _,l in ipairs(lsdir(HWMON)) do
+  if l:match('^hwmon%d+$') then
+   local c={dir=HWMON..'/'..l,files={}}
+   c.name=read2(c.dir,'name') or ''
+   for _,f in ipairs(lsdir(c.dir)) do c.files[f]=true end
+   chips[#chips+1]=c
+  end
+ end
+ table.sort(chips,function(a,b) return tonumber(a.dir:match('%d+$'))<tonumber(b.dir:match('%d+$')) end)
+ return S.discover(chips,read2,cfg)
+end
+
+local function npu_read(with_phy)
+ local cmd=RUN..' 30000 262144 -- '..S.npu_command(cfg,with_phy)..' 2>&1; echo "XGS_RUN_RC=$?"'
+ local p=io.popen(cmd);if not p then return nil,'npu-popen-failed' end
+ local raw=p:read('*a') or '';p:close()
+ local rc=raw:match('XGS_RUN_RC=(%d+)\n?$')
+ if rc~='0' then return nil,'ml2-sensors-failed (rc '..tostring(rc)..')' end
+ local r=S.parse_npu(raw,cfg,with_phy)
+ if not r.max then return nil,'npu-unreadable (rc '..tostring(rc)..')' end
+ return r
+end
+
+-- cache {ts,zones,max,phy_ts,phy,phy_port,phy_reason}; query only expired parts, one ML2 request updates all
+local function npu(with_phy)
+ if not cfg.npu then return nil,'board-has-no-npu-sensors' end
+ local now=os.time()
+ local c=j.parse(readfile(S.NPU_CACHE,65536) or '') or {}
+ if type(c)~='table' then c={} end
+ local fresh=tonumber(c.ts) and now-c.ts>=0 and now-c.ts<S.NPU_MAX_AGE
+ local phy_fresh=not with_phy or (tonumber(c.phy_ts) and now-c.phy_ts>=0 and now-c.phy_ts<S.NPU_MAX_AGE)
+ if fresh and phy_fresh then c.age=now-c.ts;return c end
+ local r,err=npu_read(with_phy)
+ if not r then
+  c.error=err
+  if tonumber(c.ts) and now-c.ts>=0 and now-c.ts<3*S.NPU_MAX_AGE then c.age=now-c.ts;c.stale=true;return c end
+  return nil,err
+ end
+ local out={ts=now,zones=r.zones,max=r.max,phy_ts=c.phy_ts,phy=c.phy,phy_port=c.phy_port,phy_reason=c.phy_reason,phy_page_error=c.phy_page_error}
+ if with_phy then out.phy_ts=now;out.phy=r.phy;out.phy_port=r.phy_port;out.phy_reason=r.phy_reason;out.phy_page_error=r.phy_page_error end
+ local tmp=S.NPU_CACHE..'.'..tostring(os.time())..'.tmp'
+ local f=io.open(tmp,'w')
+ if f then f:write(assert(j.stringify(out)));f:close();os.rename(tmp,S.NPU_CACHE) end
+ out.age=0
+ return out
+end
+
+if action=='npu' then
+ local with_phy=args[2]=='phy'
+ local r,err=npu(with_phy)
+ if not r then finish({ok=false,error=err},1) end
+ finish({ok=true,max=r.max,zones=r.zones,phy=with_phy and r.phy or nil,phy_reason=with_phy and r.phy_reason or nil,
+  age=r.age,stale=r.stale},0)
+elseif action~='status' then
+ finish({ok=false,error='usage: hwsensors [--rpc] [status|npu [phy]]'},2)
+end
+
+local D=discover()
+local l=S.read_local(D,read2)
+local out={ok=true,supported=(#l.temps>0 or l.fans[1]~=nil or cfg.npu~=nil),model=board.model,temps=l.temps,fans=l.fans,
+ fan_control=D.control,fan_control_reason=D.reason}
+local n,err=npu(true)
+if cfg.npu then
+ out.npu={label=cfg.npu.label or 'NPU',max=n and n.max,zones=n and n.zones,age=n and n.age,stale=n and n.stale or nil,phy_page_error=n and n.phy_page_error,error=(n and n.error) or err}
+ out.temps[#out.temps+1]={id='npu',label=cfg.npu.label or 'NPU',source='npu',value=n and n.max}
+end
+-- value nil: reason sensor-unpowered (every switch PHY powered down) or unreadable; port = the
+-- hottest switch port
+for _,p in ipairs(cfg.phy or {}) do
+ local v=n and n.phy and n.phy[p.id]
+ local pn=v and n.phy_port and tonumber(n.phy_port[p.id])
+ out.temps[#out.temps+1]={id=p.id,label=p.title,source='npu-phy',value=v,
+  port=pn and (board.asic_name and board.asic_name[pn] or 'Port'..pn) or nil,
+  reason=v==nil and (n and n.phy_reason and n.phy_reason[p.id] or 'unreadable') or nil}
+end
+-- fan control: baseline, presets, temperature sources (LuCI fan page)
+out.sources={}
+for _,t in ipairs(D.sources) do out.sources[#out.sources+1]={id=t.id,label=t.label} end
+local f=out.fans[1]
+if f then
+ local b=D.control=='curve' and S.baseline_parse(readfile(S.BASELINE,4096),D.fan) or nil
+ if b then f.baseline={temp_source=S.source_id(D,b.temp_sel),enable=b.enable,points=b.points} end
+ f.min_pwm=S.min_pwm(D.fan,b)
+ f.presets={quiet=D.control=='curve' and S.preset('quiet',D.fan) or nil}
+end
+local st=j.parse(readfile(S.STATE,65536) or '')
+if type(st)=='table' then out.control=st end
+finish(out,0)

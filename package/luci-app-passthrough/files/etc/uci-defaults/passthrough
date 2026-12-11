@@ -1,0 +1,7 @@
+#!/bin/sh
+# drop the sample instance older packages shipped, when left as shipped
+[ "$(uci -q get passthrough.downstream.device)" = eth1 ] &&
+[ "$(uci -q get passthrough.downstream.enabled)" = 0 ] &&
+[ "$(uci -q get passthrough.downstream.tunnel)" = wan ] &&
+	uci -q delete passthrough.downstream && uci -q commit passthrough
+exit 0

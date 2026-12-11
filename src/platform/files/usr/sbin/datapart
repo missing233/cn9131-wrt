@@ -1,0 +1,213 @@
+#!/usr/bin/lua
+-- Data partition: make sure sda3 (label data, ext4) exists, fills the disk end and is mounted on
+-- /data.|  datapart boot | status | format-data --yes
+-- Only partition 3 is appended or grown; sda1/sda2 entries are checked unchanged; anything
+-- uncertain is left alone with a warning. XGS_STORAGE_DRYRUN=1 prints the plan only.
+local S=require'platform.storage'
+local function env(k,d) local v=os.getenv(k);if v and v~='' then return v end;return d end
+-- XGS_STORAGE_*: loop disk integration tests only
+local MNT=env('XGS_STORAGE_MNT','/data')
+local STATUS=env('XGS_STORAGE_STATUS','/var/run/datapart.status')
+local BACKUP_DIR=env('XGS_STORAGE_BACKUP','/etc/datapart')
+local PREINIT_MSGS=env('XGS_PREINIT_MSGS','/tmp/preinit.msgs')
+local NOLOG=os.getenv('XGS_STORAGE_NOLOG')=='1'
+local DRY=os.getenv('XGS_STORAGE_DRYRUN')=='1'
+
+local function q(s) return "'"..tostring(s):gsub("'","'\\''").."'" end
+local function log(prio,msg)
+ io.stderr:write('datapart: '..msg..'\n')
+ if not DRY and not NOLOG then os.execute('logger -p daemon.'..prio..' -t datapart '..q(msg)) end
+end
+-- returns output, exit code
+local function sh(cmd)
+ local p=io.popen(cmd..' 2>&1; echo "@rc=$?"','r')
+ local out=p:read('*a');p:close()
+ local rc=tonumber(out:match('@rc=(%d+)%s*$')) or 255
+ return out:gsub('@rc=%d+%s*$',''),rc
+end
+local function readfile(p,n)
+ local f=io.open(p,'rb');if not f then return nil end
+ local s=f:read(n or '*a');f:close();return s
+end
+-- OpenWrt Lua 5.1 (LNUM) needs 32-bit seek offsets: seek large offsets in steps
+local function seek_to(f,off)
+ if not f:seek('set',0) then return false end
+ while off>0 do
+  local step=math.min(off,1073741824)
+  if not f:seek('cur',step) then return false end
+  off=off-step
+ end
+ return true
+end
+local function readat(p,off,n)
+ local f=io.open(p,'rb');if not f then return nil end
+ local s=seek_to(f,off) and f:read(n);f:close();return s or nil
+end
+local function trim(s) return s and (s:gsub('^%s+',''):gsub('%s+$','')) end
+local function mounted(mp)
+ for line in io.lines('/proc/mounts') do
+  local dev,m,fs=line:match('^(%S+) (%S+) (%S+)')
+  if m==mp then return dev,fs end
+ end
+end
+
+-- root partition: squashfs on /rom (overlay layout), legacy ext4 on /, finally rootdev=
+local function rootdev()
+ if os.getenv('XGS_STORAGE_ROOT') then return os.getenv('XGS_STORAGE_ROOT') end
+ local d,fs=mounted('/rom')
+ if d and fs=='squashfs' and d:match('^/dev/') then return d end
+ d,fs=mounted('/')
+ if d and d:match('^/dev/') then return d end
+ local cmd=readfile('/proc/cmdline') or ''
+ return cmd:match('rootdev=(%S+)') or '/dev/sda2'
+end
+local function split(dev)
+ local name=dev:gsub('^/dev/','')
+ local disk=name:match('^(.*%d)p%d+$') or name:match('^(%a+)%d+$')
+ local n=tonumber(trim(readfile('/sys/class/block/'..name..'/partition') or '')) or tonumber(name:match('(%d+)$'))
+ if not disk then return nil end
+ local sep=disk:match('%d$') and 'p' or ''
+ return disk,n,sep
+end
+
+local status={}
+local function save_status()
+ local o={}
+ for k,v in pairs(status) do o[#o+1]=k..'='..tostring(v) end
+ table.sort(o)
+ if not DRY then local f=io.open(STATUS,'w');if f then f:write(table.concat(o,'\n'),'\n');f:close() end end
+ return table.concat(o,' ')
+end
+
+local function same(a,b) return a and b and a.start==b.start and a.size==b.size and a.type==b.type and a.uuid==b.uuid end
+
+-- save the primary GPT (LBA 0-33) and the last 33 sectors to overlay before changing the table, for
+-- manual dd recovery
+local function backup_table(diskdev,sectors)
+ os.execute('mkdir -p '..q(BACKUP_DIR))
+ local head=readat(diskdev,0,34*512)
+ local tail=readat(diskdev,(sectors-S.GPT_TAIL)*512,S.GPT_TAIL*512)
+ if not head or #head~=34*512 then return nil end
+ local p=BACKUP_DIR..'/gpt-'..os.date('!%Y%m%dT%H%M%SZ')..'.bin'
+ local f=io.open(p,'wb');if not f then return nil end
+ f:write(head,tail or '');f:close()
+ -- keep the last 3
+ sh('ls -1t '..q(BACKUP_DIR)..'/gpt-*.bin | tail -n +4 | xargs -r rm -f')
+ return p,head
+end
+
+local function apply(disk,diskdev,sectors,t,plan)
+ local before=t.parts
+ local bk,head=backup_table(diskdev,sectors)
+ if not bk then log('warning','cannot back up the partition table; not changing it');return false end
+ -- the image has only the primary GPT: move the backup table to the disk end and extend the usable
+ -- area
+ local out,rc=sh('sfdisk --no-reread --no-tell-kernel -q --relocate gpt-bak-std '..q(diskdev))
+ if rc~=0 then log('warning','sfdisk --relocate failed: '..trim(out));return false end
+ local line=plan.action=='create'
+  and ('start=%d, size=%d, type=%s, name=%s\n'):format(plan.start,plan.size,S.TYPE_LINUX,S.LABEL)
+  or ('start=%d, size=%d\n'):format(plan.start,plan.size)
+ out,rc=sh('printf %s '..q(line)..' | sfdisk --no-reread --no-tell-kernel -q -N '..S.DATA_N..' '..q(diskdev))
+ local t2=S.parse_dump((sh('sfdisk -d '..q(diskdev))))
+ local ok=rc==0 and t2 and t2.parts[S.DATA_N] and t2.parts[S.DATA_N].start==plan.start and t2.parts[S.DATA_N].size==plan.size
+ for n,p in pairs(before) do if n~=S.DATA_N and not (t2 and same(p,t2.parts[n])) then ok=false end end
+ if t2 then for n in pairs(t2.parts) do if n~=S.DATA_N and not before[n] then ok=false end end end
+ if not ok then
+  -- result differs from the plan: write back the old primary GPT, keep the backup files
+  local f=io.open(diskdev,'r+b')
+  if f then f:seek('set',0);f:write(head);f:close();os.execute('sync') end
+  log('crit','partition change did not verify (sfdisk rc='..rc..': '..trim(out)..'); primary GPT restored from '..bk)
+  return false
+ end
+ local nr=S.DATA_N
+ out,rc=sh(('partx %s --nr %d %s'):format(plan.action=='create' and '-a' or '-u',nr,q(diskdev)))
+ local ksize=tonumber(trim(readfile('/sys/class/block/'..disk..(disk:match('%d$') and 'p' or '')..nr..'/size') or ''))
+ if ksize~=plan.size then log('warning','kernel did not pick up partition '..nr..' (partx rc='..rc..'); it will be used after the next reboot');return false end
+ log('notice',('data partition %s: start %d, %d MiB (backup of the old table: %s)'):format(plan.action=='create' and 'created' or 'grown',plan.start,math.floor(plan.size/2048),bk))
+ return true
+end
+
+local function mkfs(dev)
+ local out,rc=sh('mke2fs -q -t ext4 -L '..S.LABEL..' -m 1 '..q(dev))
+ if rc~=0 then log('err','mke2fs '..dev..' failed: '..trim(out));return false end
+ log('notice','formatted '..dev..' as ext4 (label '..S.LABEL..')')
+ return true
+end
+
+-- preinit (79_overlay_init) runs before logd: messages go to /tmp first
+local function forward_preinit()
+ local p=PREINIT_MSGS
+ local s=readfile(p)
+ if not s or DRY then return end
+ for prio,msg in s:gmatch('([%a]+)|([^\n]*)') do
+  if NOLOG then io.stderr:write('preinit: '..msg..'\n') else os.execute('logger -p daemon.'..prio..' -t preinit '..q(msg)) end
+ end
+ os.rename(p,p..'.logged')
+end
+
+local function boot()
+ forward_preinit()
+ local root=rootdev()
+ local disk,rootn,sep=split(root)
+ status.root=root
+ if not disk then log('warning','cannot determine the system disk from '..root..'; no data partition');return end
+ local diskdev='/dev/'..disk
+ local dev=diskdev..sep..S.DATA_N
+ status.disk=diskdev;status.data_dev=dev
+ if mounted(MNT) then status.mounted=1;save_status();return end
+ local sectors=tonumber(trim(readfile('/sys/block/'..disk..'/size') or ''))
+ local t,perr=S.parse_dump((sh('sfdisk -d '..q(diskdev))))
+ local plan=t and S.plan(t,sectors,rootn) or {action='unsafe',reason=perr or 'sfdisk unavailable'}
+ status.plan=plan.action
+ local created=false
+ if plan.action=='unsafe' then
+  log('warning','not touching the partition table: '..plan.reason)
+ elseif plan.action=='create' or plan.action=='grow' then
+  if DRY then print(('plan %s start=%d size=%d'):format(plan.action,plan.start,plan.size));return end
+  created=apply(disk,diskdev,sectors,t,plan) and plan.action=='create'
+ end
+ if DRY then print('plan '..plan.action..' '..(plan.reason or ''));return end
+ local psize=tonumber(trim(readfile('/sys/class/block/'..disk..sep..S.DATA_N..'/size') or ''))
+ if not psize then status.mounted=0;save_status();log('warning','no data partition; persistent data falls back to the root partition');return end
+ local head=readat(dev,0,69632) or ''
+ local sb=S.superblock(head)
+ if not sb then
+  local f=S.foreign(head)
+  if f then log('warning',dev..' contains '..f..'; not formatting it (datapart format-data --yes to override)');status.mounted=0;save_status();return end
+  if not (created or S.allzero(head)) then
+   log('warning',dev..' has unrecognised content; not formatting it (datapart format-data --yes to override)');status.mounted=0;save_status();return
+  end
+  if not mkfs(dev) then status.mounted=0;save_status();return end
+  sb=S.superblock(readat(dev,0,2048))
+ elseif sb.label~=S.LABEL then
+  log('warning',dev..' is ext4 labelled "'..sb.label..'", not "'..S.LABEL..'"; not mounting it');status.mounted=0;save_status();return
+ end
+ local out,rc=sh('e2fsck -p '..q(dev))
+ if rc>=4 then log('err','e2fsck '..dev..' rc='..rc..': '..trim(out):sub(-300)..'; not mounting it');status.mounted=0;save_status();return end
+ os.execute('mkdir -p '..MNT)
+ out,rc=sh('mount -t ext4 -o noatime '..q(dev)..' '..MNT)
+ if rc~=0 then log('err','mount '..dev..' failed: '..trim(out));status.mounted=0;save_status();return end
+ if sb and sb.bytes<psize*512-1048576 then
+  out,rc=sh('resize2fs '..q(dev))
+  if rc==0 then log('notice','grew the filesystem on '..dev..' to '..math.floor(psize/2048)..' MiB') else log('warning','resize2fs '..dev..' failed: '..trim(out)) end
+ end
+ os.execute('mkdir -p '..MNT..'/log && touch '..MNT..'/log/.logkeep')
+ status.mounted=1;status.size_mib=math.floor(psize/2048)
+ save_status()
+end
+
+local act=arg[1] or 'status'
+if act=='boot' then boot()
+elseif act=='status' then
+ local s=readfile(STATUS) or ''
+ io.write(s~='' and s or 'unknown\n')
+ local d=mounted(MNT);print('mounted='..(d and 1 or 0)..(d and (' device='..d) or ''))
+elseif act=='format-data' and arg[2]=='--yes' then
+ local disk,_,sep=split(rootdev())
+ if not disk then io.stderr:write('cannot determine the system disk\n');os.exit(1) end
+ local dev='/dev/'..disk..sep..S.DATA_N
+ if mounted(MNT) then io.stderr:write(MNT..' is mounted; umount it first\n');os.exit(1) end
+ if not readfile('/sys/class/block/'..disk..sep..S.DATA_N..'/size') then io.stderr:write(dev..' does not exist\n');os.exit(1) end
+ if not mkfs(dev) then os.exit(1) end
+ boot()
+else io.stderr:write('usage: datapart boot|status|format-data --yes\n');os.exit(2) end

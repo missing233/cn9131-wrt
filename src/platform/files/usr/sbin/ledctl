@@ -1,0 +1,28 @@
+#!/usr/bin/lua
+local json=require'luci.jsonc'
+local args,rpc={},false
+for _,a in ipairs(arg) do if a=='--rpc' then rpc=true else args[#args+1]=a end end
+local function finish(r,code)
+ io.write(assert(json.stringify(r)),'\n');os.exit(rpc and 0 or code)
+end
+local function usage()
+ finish({ok=false,error='usage: ledctl [--rpc] status | apply [--force] | check | identify <Port|all> [seconds] | fault on|off'},2)
+end
+local action=args[1]
+local request={action=action}
+if action=='apply' and (#args==1 or (#args==2 and args[2]=='--force')) then request.force=args[2]=='--force'
+elseif action=='identify' and (#args==2 or #args==3) then
+ request.port=args[2]
+ if args[3] then
+  request.seconds=tonumber(args[3])
+  if not request.seconds or request.seconds%1~=0 or request.seconds<0 or request.seconds>3600 then usage() end
+ end
+elseif action=='fault' and #args==2 and (args[2]=='on' or args[2]=='off') then request.on=args[2]=='on'
+elseif (action=='status' or action=='check') and #args==1 then
+else usage() end
+local conn=require'ubus'.connect()
+if not conn then finish({ok=false,error='switchd-unavailable'},1) end
+local reply=conn:call('switchd','led',request)
+conn:close()
+if type(reply)~='table' then finish({ok=false,error='switchd-unavailable'},1) end
+finish(reply,reply.ok and 0 or 1)

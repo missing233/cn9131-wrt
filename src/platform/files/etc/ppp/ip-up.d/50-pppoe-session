@@ -1,0 +1,20 @@
+#!/bin/sh
+# Record the PPPoE session of this PPP device for npud: "<sid>:<mac> <l3 ifindex> <pppd pid>"; no
+# record means refuse. The session comes from the kernel (npucmd pppoe-sid).
+[ -n "$IFNAME" ] && [ -n "$PPPD_PID" ] || exit 0
+case "$IFNAME" in *[!A-Za-z0-9_.-]*) exit 0;; esac
+case "$PPPD_PID" in *[!0-9]*) exit 0;; esac
+idx=$(cat "/sys/class/net/$IFNAME/ifindex" 2>/dev/null) || exit 0
+sid=; mac=
+out=$(/usr/lib/npu/npucmd pppoe-sid "$PPPD_PID" 2>/dev/null) && {
+	set -- $out
+	sid=$1; mac=$2
+	# the socket's underlay must be this pppd's device
+	[ -z "$DEVICE" ] || [ "$3" = "$DEVICE" ] || sid=
+}
+case "$sid" in ''|*[!0-9]*) logger -p daemon.warning -t pppoe-session "no PPPoE session id for $IFNAME (pppd $PPPD_PID)"; exit 0;; esac
+case "$mac" in ""|*[!0-9A-Fa-f:]*) exit 0;; esac
+dir=/var/run/pppoe-session
+mkdir -p "$dir"
+printf '%s:%s %s %s\n' "$sid" "$mac" "$idx" "$PPPD_PID" > "$dir/$IFNAME.new.$$" && mv "$dir/$IFNAME.new.$$" "$dir/$IFNAME"
+exit 0

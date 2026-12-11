@@ -1,0 +1,50 @@
+{
+  "luci-app-platform": {
+    "description": "Grant access to switch and acceleration settings",
+    "read": {
+      "ubus": {
+        "platform": [
+          "paths",
+          "ports",
+          "macs",
+          "counters",
+          "l2_status",
+          "accel_status",
+          "npu_status",
+          "board",
+          "plan_preview",
+          "management",
+          "poe_status",
+          "sensors",
+          "ownership",
+          "conflicts",
+          "sfp_status",
+          "led_status",
+          "fullcone_status",
+          "serial_status"
+        ]
+      },
+      "uci": [
+        "switchd",
+        "npu",
+        "network",
+        "firewall"
+      ]
+    },
+    "write": {
+      "ubus": {
+        "platform": [
+          "poe_cycle",
+          "led_identify",
+          "led_fault_clear"
+        ]
+      },
+      "uci": [
+        "switchd",
+        "npu",
+        "network",
+        "firewall"
+      ]
+    }
+  }
+}

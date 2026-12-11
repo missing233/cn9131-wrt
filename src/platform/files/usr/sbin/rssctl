@@ -1,0 +1,14 @@
+#!/bin/sh
+# Guarded ML2 operation. Errors are returned; never attach GDB implicitly.
+set -eu
+action=${1:-status}
+case "$action" in status|restore) [ "$#" -le 1 ] || exit 2;; apply) [ "$#" -le 2 ] || exit 2;; *) exit 2;; esac
+eval "$(/usr/sbin/boardctl env)"
+[ "$XGS_BOARD_NPU" = 1 ] || { [ "$action" = restore ] && exit 0; exit 5; }
+if [ "$action" = apply ]; then
+ mask=${2:-$(uci -q get npu.rss.mask || echo "$XGS_RSS_DEFAULT_MASK")}
+ case "$mask" in *[!0-9]*|'') exit 2;; esac
+ [ "$mask" -ge 1 ] && [ "$mask" -le "$XGS_RSS_MAX_MASK" ] || exit 2
+ exec /usr/lib/npu/npucmd rss apply "$mask"
+fi
+exec /usr/lib/npu/npucmd rss "$action"

@@ -1,0 +1,115 @@
+#!/usr/bin/lua
+-- Read-only switch views (JSON) for all front ports of the board table.
+--   switchinfo ports              link/speed/duplex/admin/bridge/hardware VLANs
+--   switchinfo counters [PORT..]  ASIC MIB (ASIC ports) or kernel stats (NPU ports)
+--   Unknown board / unsupported ASIC: the switch chip is never queried (kernel views only).
+--   switchinfo macs               ASIC ATU (all VLANs in the VTU) + Linux bridge FDB
+local j=require'luci.jsonc'
+local fs=require'nixio.fs'
+local I=require'platform.switch_info'
+local BD=require'platform.board'.active()
+local RUN='/usr/libexec/runlimit'
+local ML2='/usr/lib/npu/npucmd'
+
+local function q(s) return "'"..tostring(s):gsub("'","'\\''").."'" end
+local function read(p) local f=io.open(p);if not f then return nil end;local s=f:read(1048576);f:close();return s end
+local function command(s,timeout)
+ local p=assert(io.popen(RUN..' '..(timeout or 20000)..' 2097152 -- /bin/sh -c '..q(s).." && printf '\\nXGS_SW_OK\\n'"))
+ local raw=p:read(2097216);p:close()
+ local out=raw and raw:match('^(.*)\nXGS_SW_OK\n$')
+ if not out then error('command failed: '..s:sub(1,120)..'\n'..tostring(raw):sub(-300),0) end
+ return out
+end
+local function npu(args)
+ if args=='ports' then return command(ML2..' ports',30000) end
+ local op,values=args:match('^(%a+) ([%d ]+)$')
+ assert(op=='mib' or op=='atu','invalid ML2 switch query')
+ local out={}
+ for v in values:gmatch('%d+') do out[#out+1]=command(ML2..' '..op..' '..v,30000) end
+ return table.concat(out,'\n')
+end
+local function linux(dev)
+ local base='/sys/class/net/'..dev
+ local flags=tonumber(((read(base..'/flags') or ''):match('0x(%x+)')) or '',16)
+ local master=command('readlink '..base..'/master 2>/dev/null || true'):match('([^/\n]+)%s*$')
+ local carrier=(read(base..'/carrier') or ''):match('(%d)')
+ return {present=flags~=nil,admin_up=flags and flags%2==1 or false,bridge=master,
+  carrier=carrier=='1',speed=tonumber((read(base..'/speed') or ''):match('(%-?%d+)')),
+  duplex=(read(base..'/duplex') or ''):match('(%a+)')}
+end
+local function l2_applied()
+ local s=read('/var/run/l2ctl/applied.json');return s and j.parse(s)
+end
+
+local function ports()
+ local asic=BD.asic_driver and I.ports(npu('ports')) or {}
+ local applied=l2_applied();local membership={}
+ for _,v in ipairs((applied and applied.vlans) or {}) do
+  for _,m in ipairs(v.members or {}) do
+   membership[m.port]=membership[m.port] or {}
+   table.insert(membership[m.port],{vid=v.vid,tagged=m.tagged,path=v.path})
+  end
+ end
+ local out={}
+ for _,name in ipairs(I.FRONT) do
+  local l=linux(name);local a=asic[name]
+  local p={name=name,kind=I.ASIC[name] and 'asic' or 'npu',admin_up=l.admin_up,bridge=l.bridge,asic_vlans=membership[name]}
+  if a then p.link=a.link;p.speed=a.speed;p.duplex=a.duplex;p.asic_forwarding=a.forwarding
+  else p.link=l.carrier;p.speed=l.speed;p.duplex=l.duplex end
+  out[#out+1]=p
+ end
+ return out
+end
+
+local function counters(list)
+ local want={}
+ for _,n in ipairs(list) do assert(I.ASIC[n] or BD.npu[n],'unknown port '..n);want[#want+1]=n end
+ if #want==0 then want=I.FRONT end
+ local nums={}
+ for _,n in ipairs(want) do if I.ASIC[n] then nums[#nums+1]=I.ASIC[n] end end
+ local asic=#nums>0 and BD.asic_driver and I.mib(npu('mib '..table.concat(nums,' '))) or {}
+ local out={}
+ for _,n in ipairs(want) do
+  if I.ASIC[n] then out[n]=asic[n];if out[n] then out[n].source='asic-mib' end
+  else
+   local s='/sys/class/net/'..n..'/statistics/';local t={source='kernel'}
+   for _,k in ipairs({'rx_bytes','tx_bytes','rx_packets','tx_packets','rx_errors','tx_errors','rx_dropped','tx_dropped','multicast'}) do
+    t[k]=tonumber((read(s..k) or ''):match('(%d+)'))
+   end
+   out[n]=t
+  end
+ end
+ return out
+end
+
+local function macs()
+ local out={}
+ local snap=BD.asic_driver and npu('ports') -- current port view
+ local fids={}
+ local applied=l2_applied()
+ for _,v in ipairs((applied and applied.vlans) or {}) do fids[#fids+1]=v.vid end
+ if #fids==0 then fids={1} end
+ if BD.asic_driver then for _,e in ipairs(I.atu(npu('atu '..table.concat(fids,' ')))) do out[#out+1]=e end end
+ for br in (command('ls -d /sys/class/net/*/bridge 2>/dev/null | cut -d/ -f5 || true')):gmatch('[^\n]+') do
+  local ports={}
+  for _,dev in ipairs((function() local t={};for d in (command('ls /sys/class/net/'..br..'/brif 2>/dev/null || true')):gmatch('[^\n]+') do t[#t+1]=d end;return t end)()) do
+   local no=tonumber((read('/sys/class/net/'..br..'/brif/'..dev..'/port_no') or ''):match('0x(%x+)') or '',16)
+   if no then ports[no]=dev end
+  end
+  -- busybox brctl has no showmacs; read the kernel's binary FDB directly.
+  local list,why=I.brforward(br,read('/sys/class/net/'..br..'/brforward') or '',ports)
+  if not list then error(br..': '..why,0) end
+  for _,e in ipairs(list) do out[#out+1]=e end
+ end
+ return out
+end
+
+local action=arg[1] or 'ports'
+local ok,res=pcall(function()
+ if action=='ports' then return ports()
+ elseif action=='counters' then local l={};for i=2,#arg do l[#l+1]=arg[i] end;return counters(l)
+ elseif action=='macs' then return macs()
+ else error('usage: switchinfo ports | counters [PORT...] | macs',0) end
+end)
+if not ok then io.stderr:write('switchinfo: '..tostring(res)..'\n');os.exit(1) end
+io.write(j.stringify(res)..'\n')

@@ -1,0 +1,7 @@
+#!/bin/sh /etc/rc.common
+# Check at boot that the replaced native components (netifd etc.) are still the project builds. An opkg
+# downgrade to the official package only warns (daemon.crit + pathstatus summary.warnings).
+START=97
+start() {
+ /usr/sbin/component-check boot
+}

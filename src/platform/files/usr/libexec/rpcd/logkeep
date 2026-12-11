@@ -1,0 +1,27 @@
+#!/usr/bin/lua
+-- rpcd methods for the persistent syslog: read/status/get_config read only, clear/set_config need
+-- write ACL.
+local j=require'luci.jsonc'
+local K=require'platform.logkeep'
+local result
+if arg[1]=='list' then
+ -- rpcd wants every signature as a JSON object; luci.jsonc encodes {} as [], so build it by hand.
+ local parts={}
+ for name,sig in pairs(K.methods) do
+  local f={}
+  for k,v in pairs(sig) do f[#f+1]=j.stringify(k)..':'..j.stringify(v) end
+  table.sort(f)
+  parts[#parts+1]=j.stringify(name)..':{'..table.concat(f,',')..'}'
+ end
+ table.sort(parts)
+ result='{'..table.concat(parts,',')..'}'
+elseif arg[1]=='call' then
+ local raw=io.read(65537) or ''
+ local ok,out=pcall(function()
+  assert(#raw<=65536,'request-size-limit')
+  local args=raw~='' and j.parse(raw) or {}
+  return K.rpc(arg[2],args or {})
+ end)
+ result=ok and out or {error=tostring(out)}
+else result={error='usage: list|call METHOD'} end
+io.write((type(result)=='string' and result or assert(j.stringify(result)))..'\n')

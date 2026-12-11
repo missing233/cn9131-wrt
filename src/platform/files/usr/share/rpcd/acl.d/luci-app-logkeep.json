@@ -1,0 +1,15 @@
+{
+	"luci-app-logkeep": {
+		"description": "Grant access to the persistent system log records",
+		"read": {
+			"ubus": {
+				"logkeep": [ "read", "status", "get_config" ]
+			}
+		},
+		"write": {
+			"ubus": {
+				"logkeep": [ "clear", "set_config" ]
+			}
+		}
+	}
+}

@@ -1,0 +1,1 @@
+Shaping by the NPU: the rates and the cake, fq_codel or tbf settings of this page go to npud and the flows stay accelerated. No qdisc is set on the interface; options the NPU cannot apply are logged as warnings or refused.

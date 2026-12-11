@@ -1,0 +1,46 @@
+#!/usr/bin/lua
+-- board table tool: boardctl [show|env|check asic|npu|detect|sysinfo [early]|facts|defaults|validate <file>]
+-- defaults: factory ports of the active board (lan=, wan= lines) for board.d/02_network; exit 1 when unknown
+local B=require'platform.board'
+local cmd=arg[1] or 'summary'
+local function line(D) return D.known and D.model or (D.model..' unknown: '..tostring(D.reason)) end
+if cmd=='summary' then print(line(B.active()))
+elseif cmd=='env' then io.write(B.env(B.active()))
+elseif cmd=='check' then
+ local D=B.active();local what=arg[2]
+ local ok=D.known and ((what=='asic' and D.asic_driver) or (what=='npu' and D.npu_present))
+ if what~='asic' and what~='npu' then io.stderr:write('usage: boardctl check asic|npu\n');os.exit(2) end
+ if ok then print(D.model);os.exit(0) end
+ print('board '..D.model..': '..(D.reason or D.asic_reason or ('no '..what)));os.exit(1)
+elseif cmd=='detect' then print(line(B.detect_live(true)))
+elseif cmd=='sysinfo' then
+ local bn,mn=B.sysinfo(arg[2]=='early')
+ if bn then print(bn..' / '..mn);os.exit(0) end
+ print('sysinfo not written: '..tostring(mn));os.exit(1)
+elseif cmd=='facts' then for k,v in pairs(B.facts()) do print(k..'='..v) end
+elseif cmd=='show' then
+ local D=B.active();print(line(D))
+ if D.known then
+  for _,p in ipairs(D.ports) do
+   print(string.format('%-8s %-4s %s lif=%s %s %s',p.name,p.kind,p.kind=='npu' and ('dpdk='..p.dpdk) or ('asic='..p.asic..' dpdk='..D.uplink_dpdk),
+    tostring(p.lif),tostring(p.media),p.max_mbps and (p.max_mbps..'M') or ''))
+  end
+  print('asic '..tostring(D.asic_chip)..' driver='..(D.asic_driver and 'yes' or ('no '..tostring(D.asic_reason)))..' rss max='..D.rss_max_mask..' default='..D.rss_default_mask)
+ end
+elseif cmd=='defaults' then
+ local D=B.active()
+ if not D.known then print('board '..D.model..': '..tostring(D.reason));os.exit(1) end
+ local d=B.defaults(D)
+ print('lan='..d.lan)
+ if d.wan then print('wan='..d.wan) end
+elseif cmd=='validate' then
+ local path=assert(arg[2],'usage: boardctl validate <file>')
+ local dir,model=path:match('^(.*)/([%w_%-]+)%.lua$')
+ if not model then dir,model='.',path:match('^([%w_%-]+)%.lua$') end
+ if not model then print('file name must be <model>.lua');os.exit(1) end
+ B.dir=dir
+ local b,err=B.load(model)
+ if not b then print(err);os.exit(1) end
+ local D=B.derive(b)
+ print('ok '..model..': '..#D.front..' ports, asic '..D.ranges.asic..(D.asic_driver and '' or (' ('..tostring(D.asic_reason)..')'))..', npu '..D.ranges.npu..', rss max '..D.rss_max_mask)
+else io.stderr:write('usage: boardctl [show|env|check asic|npu|detect|sysinfo [early]|facts|defaults|validate FILE]\n');os.exit(2) end

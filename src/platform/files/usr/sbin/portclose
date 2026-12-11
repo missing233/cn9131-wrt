@@ -1,0 +1,30 @@
+#!/usr/bin/lua
+-- Close unassigned front ports early at boot.|  portclose boot   before netifd: in auto mode,
+-- ports no config mentions go link down and are recorded in admin.json; the L2 reconcile converges
+-- later|  portclose list   print the ports that would be closed
+-- Nothing happens in manual mode, with l2.enabled != 1, close_unassigned=0 or an unknown board.
+local P=require'platform.portclose'
+local B=require'platform.board'
+local cmd=arg[1] or 'list'
+if cmd~='boot' and cmd~='list' then io.stderr:write('usage: portclose boot|list\n');os.exit(2) end
+local function sh(c) local f=io.popen(c..' 2>/dev/null','r');local s=f:read('*a') or '';f:close();return s end
+local function uci(k) return (sh("uci -q get switchd.l2."..k):gsub('%s+$','')) end
+local D=B.active()
+if not D.known then print('portclose: board '..tostring(D.model)..' unknown, nothing to do');os.exit(0) end
+if not P.wanted({enabled=uci('enabled'),mode=uci('mode'),close_unassigned=uci('close_unassigned')}) then
+ print('portclose: not in auto mode with close_unassigned, nothing to do');os.exit(0)
+end
+local used=P.mentioned({sh('uci -q show network'),P.switch_vlan_lines(sh('uci -q show switchd'))},D.front)
+local function exists(n) local f=io.open('/sys/class/net/'..n..'/flags');if f then f:close();return true end return false end
+local close=P.boot_plan(D.front,used,exists)
+if cmd=='list' then print(table.concat(close,' '));os.exit(0) end
+local done={}
+for _,n in ipairs(close) do
+ local rc=os.execute('ip link set dev '..n..' down')   -- 5.1 returns a number, 5.2+ true
+ if rc==0 or rc==true then done[#done+1]=n end
+end
+os.execute('mkdir -p /var/run/l2ctl')
+local f=io.open('/var/run/l2ctl/admin.json','w')
+if f then f:write(P.owned_json(done));f:close() end
+local msg='portclose: closed unassigned ports at boot: '..(#done>0 and table.concat(done,' ') or '(none)')
+print(msg);os.execute("logger -p daemon.notice -t l2ctl '"..msg.."'")

@@ -1,0 +1,88 @@
+# Shaping on the NPU: the queue settings go to npud over ubus and no qdisc is
+# put on the Linux device. Sourced by start-sqm / stop-sqm after functions.sh.
+
+. /usr/share/libubox/jshn.sh
+
+# jshn turns a value that is not a number into 0, and up/down 0 means "not shaped"
+npu_int() {
+	case $2 in
+	''|-|*[!0-9-]*|?*-*) sqm_error "npu.qos: $1 is not an integer: '$2'"; return 1;;
+	esac
+	json_add_int "$1" "$2"
+}
+
+# The request file is the only copy of the request: npud applies every file of the
+# directory when it starts (sqm starts at S50, npud at S98) and on sqm_set. Kept true
+# on every path: file there = npud has the shaper or will build it, no file = npud
+# has none or will remove it. Only an answer of npud decides which.
+NPU_REQ_DIR=/var/run/sqm-npu
+
+npu_up() { ubus list npud >/dev/null 2>&1; }
+
+# sqm_set got no answer (timeout, npud gone): the shaper may exist or not. One
+# sqm_clear settles it: answered, there is none and the request goes too; not
+# answered either, the file stays and npud applies it when it is back.
+npu_lost() {
+	json_init
+	json_add_string dev "$IFACE"
+	if ubus call npud sqm_clear "$(json_dump)" >/dev/null; then
+		rm -f "$f"
+		sqm_error "npu.qos: $1, shaper cleared"
+		return 1
+	fi
+	sqm_log "npu.qos: $1, npud not answering, request left for it"
+	return 0
+}
+
+sqm_start() {
+	local f out rc ok err keys k w
+	json_init
+	json_add_string dev "$IFACE"
+	npu_int up "$UPLINK" && npu_int down "$DOWNLINK" || return 1
+	json_add_string qdisc "$QDISC"
+	json_add_string linklayer "$LINKLAYER"
+	npu_int overhead "$OVERHEAD" && npu_int mpu "$STAB_MPU" || return 1
+	json_add_string eopts "$EQDISC_OPTS"
+	json_add_string iopts "$IQDISC_OPTS"
+	json_add_string etarget "$ETARGET"
+	json_add_string itarget "$ITARGET"
+	json_add_string eecn "$EECN"
+	json_add_string iecn "$IECN"
+	npu_int zero_dscp "$ZERO_DSCP_INGRESS" || return 1
+	# empty = the qdisc default
+	[ -z "$ELIMIT" ] || npu_int elimit "$ELIMIT" || return 1
+	[ -z "$ILIMIT" ] || npu_int ilimit "$ILIMIT" || return 1
+	f=$NPU_REQ_DIR/$IFACE.json
+	mkdir -p "$NPU_REQ_DIR" && json_dump > "$f.tmp" && mv -f "$f.tmp" "$f" || {
+		rm -f "$f.tmp"; sqm_error "npu.qos: cannot write $f"; return 1; }
+	npu_up || { sqm_log "npu.qos: $IFACE: npud not running yet, request left for it"; return 0; }
+	out=$(ubus call npud sqm_set "$(cat "$f")"); rc=$?
+	ok=
+	[ $rc = 0 ] && json_load "$out" 2>/dev/null && json_get_var ok ok
+	case $ok in
+	1) ;;
+	0)	# refused: nothing was built, and a failed start leaves no state file for sqm_stop
+		json_get_var err error
+		rm -f "$f"
+		sqm_error "npu.qos: $IFACE: ${err:-sqm_set refused}"
+		return 1;;
+	*) npu_lost "sqm_set on $IFACE: no answer (ubus rc=$rc)"; return;;
+	esac
+	if json_is_a warnings array; then
+		json_select warnings
+		json_get_keys keys
+		for k in $keys; do json_get_var w "$k"; sqm_warn "npu.qos: $IFACE: $w"; done
+		json_select ..
+	fi
+	return 0
+}
+
+sqm_stop() {
+	local rc
+	rm -f "$NPU_REQ_DIR/$IFACE.json"
+	npu_up || return 0
+	json_init
+	json_add_string dev "$IFACE"
+	ubus call npud sqm_clear "$(json_dump)" >/dev/null; rc=$?
+	[ $rc = 0 ] || { sqm_error "npu.qos: sqm_clear on $IFACE failed (ubus rc=$rc)"; return 1; }
+}

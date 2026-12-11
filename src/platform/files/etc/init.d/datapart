@@ -1,0 +1,16 @@
+#!/bin/sh /etc/rc.common
+# Data partition: after logd (S12) and before logkeep (S13), make sure sda3 (ext4, label data)
+# exists, fills the disk tail and is mounted on /data. On failure only warn; components fall back to
+# the root partition.
+START=12
+STOP=99
+boot() {
+ /usr/sbin/datapart boot
+}
+start() {
+ /usr/sbin/datapart boot
+}
+stop() {
+ grep -q ' /data ' /proc/mounts && { sync; umount /data 2>/dev/null; }
+ return 0
+}
