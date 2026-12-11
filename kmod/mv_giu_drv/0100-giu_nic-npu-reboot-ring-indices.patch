@@ -1,0 +1,132 @@
+Subject: [PATCH] giu_nic: do not trust NPU ring indices across an NPU reboot
+
+The ring producer/consumer indices live in the NPU config BAR. When the NPU
+reboots alone the BAR first reads all-ones and is later zeroed by the new
+firmware. The tx-done tasklet then walked from tx_next_to_reclaim to that
+index, over cookies whose skbs were already freed, and freed them again
+(SLUB "naive double free" BUG in __slab_free, panic in softirq).
+
+- tx done: accept the consumer index only inside [next_to_reclaim, producer
+  shadow]; this replaces the NULL and PageSlab guards, which could not catch
+  an already freed skb.
+- rx and notification rings: stop when the config status shows the NPU is
+  gone (all-ones, or HOST_MGMT_READY cleared by its re-init).
+- tx done outside that window checks the same status, so "npu reset
+  detected" is logged even when rx and notifications are no longer scheduled.
+
+--- a/src/giu_nic.c
++++ b/src/giu_nic.c
+@@ -13,7 +13,6 @@
+ #include <linux/pci.h>
+ #include <linux/version.h>
+ #include <linux/skbuff.h>
+-#include <linux/mm.h>
+ #include <net/ip.h>
+ 
+ #include "giu_nic.h"
+@@ -206,7 +205,24 @@
+ 		agnic_txdone_timer_scheduled(vector);
+ 	}
+ }
++
+ /*
++ * The ring indices live in the NPU config BAR. After an NPU reboot that BAR reads all-ones,
++ * and once the NPU firmware is back it is zeroed and HOST_MGMT_READY stays clear (only probe
++ * sets it). Call this after reading the peer index, so an index read across the reset is
++ * never used.
++ */
++bool agnic_peer_reset(struct agnic_adapter *adapter)
++{
++	u32 st = readl(&adapter->nic_cfg_base->status);
++
++	if (likely(st != ~0U && (st & AGNIC_CFG_STATUS_HOST_MGMT_READY)))
++		return false;
++	pr_err_once("mv_giu_drv: npu reset detected (cfg status 0x%08x), ring processing stopped\n", st);
++	return true;
++}
++
++/*
+  * agnic_tx_done_handle_ring - Process tx done events for a givne ring.
+  * The return value is the number of remaining unprocessed descritpros.
+  */
+@@ -218,8 +234,6 @@
+ 	struct agnic_tx_cookie *tx_cookie;
+ 	int rem = 0;
+ 	u16 clean_idx, cons_idx, prod_idx;
+-	struct page *page;
+-	static int orphaned_skb_count = 0;
+ 
+ 	/* If interface was stopped, enable interrupts and exit. */
+ 	if (!netif_running(ring->netdev))
+@@ -230,6 +244,19 @@
+ 	clean_idx = ring->tx_next_to_reclaim;
+ 	cons_idx = readl(ring->consumer_p);
+ 
++	/* The consumer index is written by the NPU. Past the host producer (all-ones or a fresh zero
++	 * after an NPU reboot) it would walk completed cookies and free their skbs again.
++	 */
++	if (unlikely(cons_idx >= ring->count ||
++		     AGNIC_RING_NUM_OCCUPIED(cons_idx, clean_idx, ring->count) >
++		     AGNIC_RING_NUM_OCCUPIED(READ_ONCE(ring->tx_prod_shadow), clean_idx, ring->count))) {
++		/* Often the only path still scheduled once the NPU is gone, so report the reset here. */
++		agnic_peer_reset(ring->adapter);
++		pr_err_ratelimited("%s: tx consumer %u outside [%u, %u], not reclaiming\n",
++				   ring->netdev->name, cons_idx, clean_idx, ring->tx_prod_shadow);
++		return 0;
++	}
++
+ 	/* Loop over all transmitted descriptors, and free. */
+ 	while ((clean_idx != cons_idx) && (limit)) {
+ 		agnic_debug(ring->adapter, "Releasing tx-desc %d.\n", clean_idx);
+@@ -239,17 +266,7 @@
+ 				dma_unmap_len(tx_cookie, len),
+ 				DMA_TO_DEVICE);
+ 
+-		if (likely(tx_cookie->skb)) {
+-			// Verify whether the SKBs virtual address can be translated to physical memory.
+-			page = virt_to_head_page(tx_cookie->skb);
+-			if (likely(PageSlab(page)))
+-				dev_consume_skb_any(tx_cookie->skb);
+-			else
+-				pr_err_ratelimited("%s: orphaned skb. tx_cookie=%p skb=%p, orphaned_skb_count=%d\n", __func__, tx_cookie, tx_cookie->skb, orphaned_skb_count++);
+-		}
+-		else
+-			pr_err_ratelimited("%s: orphaned skb. tx_cookie=%p, orphaned_skb_count=%d\n", __func__, tx_cookie, orphaned_skb_count++);
+-
++		dev_consume_skb_any(tx_cookie->skb);
+ 		AGNIC_RING_PTR_INC(clean_idx, 1, ring->count);
+ 		limit--;
+ 	}
+@@ -1692,6 +1709,10 @@
+ 	if (unlikely(test_bit(AGNIC_DOWN, &adapter->state)))
+ 		return 0;
+ 
++	/* Stale descriptors left by a failed pport_do_receive() still carry a consumed cookie. */
++	if (unlikely(agnic_peer_reset(adapter)))
++		return 0;
++
+ 	bp_ring = &adapter->bp_ring[ring->q_idx];
+ 	desc_list = (struct agnic_rx_desc *)ring->desc;
+ 
+--- a/src/giu_nic.h
++++ b/src/giu_nic.h
+@@ -551,5 +551,6 @@
+ int agnic_init_interrupt_scheme(struct agnic_adapter *adapter);
+ void agnic_clear_interrupt_scheme(struct agnic_adapter *adapter);
+ void agnic_net_remove(struct net_device *netdev);
++bool agnic_peer_reset(struct agnic_adapter *adapter);
+ 
+ #endif /* _ARMADA_GIU_NIC_H_ */
+--- a/src/giu_nic_mgmt.c
++++ b/src/giu_nic_mgmt.c
+@@ -428,6 +428,10 @@
+ 		agnic_debug(adapter, "Notification ring is empty.\n");
+ 		return -ENOMSG;
+ 	}
++
++	/* Replaying old notifications would complete live commands with stale data. */
++	if (unlikely(agnic_peer_reset(adapter)))
++		return -ENOMSG;
+ 
+ 	/* Get a pointer to the next Rx descriptor and relevant mgmt buffer
+ 	 * info.

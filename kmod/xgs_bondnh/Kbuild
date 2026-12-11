@@ -1,0 +1,2 @@
+obj-m += xgs_bondnh.o
+ccflags-y += -Werror

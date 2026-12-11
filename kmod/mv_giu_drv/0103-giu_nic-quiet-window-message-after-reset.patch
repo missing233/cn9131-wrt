@@ -1,0 +1,24 @@
+Subject: [PATCH] giu_nic: do not repeat the tx window message once the NPU reset is reported
+
+After an NPU reset the tx consumer index reads all-ones until the host
+reboots, so every tx-done pass printed "tx consumer 65535 outside [a, b],
+not reclaiming". Print it only when no reset has been detected.
+
+--- a/src/giu_nic.c
++++ b/src/giu_nic.c
+@@ -251,10 +251,11 @@
+ 	if (unlikely(cons_idx >= ring->count ||
+ 		     AGNIC_RING_NUM_OCCUPIED(cons_idx, clean_idx, ring->count) >
+ 		     AGNIC_RING_NUM_OCCUPIED(READ_ONCE(ring->tx_prod_shadow), clean_idx, ring->count))) {
+-		/* Often the only path still scheduled once the NPU is gone, so report the reset here. */
+-		agnic_peer_reset(ring->adapter, cons_idx, ring->count);
+-		pr_err_ratelimited("%s: tx consumer %u outside [%u, %u], not reclaiming\n",
+-				   ring->netdev->name, cons_idx, clean_idx, ring->tx_prod_shadow);
++		/* Often the only path still scheduled once the NPU is gone, so report the reset here;
++		 * the reset is reported once, an index outside the window without one every time. */
++		if (!agnic_peer_reset(ring->adapter, cons_idx, ring->count))
++			pr_err_ratelimited("%s: tx consumer %u outside [%u, %u], not reclaiming\n",
++					   ring->netdev->name, cons_idx, clean_idx, ring->tx_prod_shadow);
+ 		return 0;
+ 	}
+ 

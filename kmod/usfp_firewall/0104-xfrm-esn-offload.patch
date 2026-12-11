@@ -1,0 +1,56 @@
+usfp_firewall: offload ESN SAs (RFC 4303 appendix A)
+
+The kernel refuses crypto offload of an ESN SA on a device without
+xdo_dev_state_advance_esn. The NPU already carries the ESN state (64-bit
+sequence, window-based high-word reconstruction, 64-bit heads in the stats
+push); add the hook, and do not treat an ESN sequence number above 2^32 as
+overflow in state_remote_overflow.
+
+--- a/src/kernel/x86/usfp_ipsec.c
++++ b/src/kernel/x86/usfp_ipsec.c
+@@ -649,11 +649,10 @@
+ 		if (ret < 0)
+ 			return -EOVERFLOW;
+ 
+-		if (x->replay_esn) {
+-			/* rely on the fastpath handling this case */
+-			if (seq >> 32)
+-				return -EOVERFLOW;
+-		}
++		/* 32-bit sequence space used up; the NPU refuses to encrypt past
++		 * it too. With ESN the high word goes out in seq.hi below. */
++		if ((seq >> 32) && !(x->props.flags & XFRM_STATE_ESN))
++			return -EOVERFLOW;
+ 
+ 		if (xo && (xo->flags & XFRM_SEQ_DEFERRED)) {
+ 			/* GSO segments share one xfrm_offload: keep the flag set so each
+@@ -684,6 +683,21 @@
+ 	return 0;
+ }
+ 
++/*
++ * The ESN high words live on the NPU: the SA is programmed with them, the
++ * fast path extends 32-bit sequence numbers against its own window (RFC 4303
++ * A2) and the stats push (fw_fp_update_ipsec_sa_stats) mirrors the 64-bit
++ * heads back into replay_esn, which gives the host slow path its seq_hi. The
++ * kernel calls this after advancing replay_esn itself, which it only does once
++ * state_remote_advance has handed the window back (seq_check_flipped: the SPI
++ * left the NPU hash table) or when no pport carries the SA; nothing is left on
++ * the NPU to update.
++ */
++static void
++usfp_xfrm_advance_esn(struct xfrm_state *x)
++{
++}
++
+ #endif /* CONFIG_SFOS_XFRM_OFFLOAD */
+ 
+ /*
+@@ -1062,6 +1076,7 @@
+ 	.xdo_dev_state_remote_advance = state_remote_advance,
+ 	.xdo_dev_state_remote_check = state_remote_check,
+ 	.xdo_dev_state_remote_overflow = state_remote_overflow,
++	.xdo_dev_state_advance_esn = usfp_xfrm_advance_esn,
+ #endif
+ };
+ 

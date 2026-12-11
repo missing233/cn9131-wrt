@@ -1,0 +1,27 @@
+Subject: [PATCH] giu_custom_mgmt: export the custom message API GPL-only
+
+npu.ko (GPL) binds agnic_register_custom and agnic_send_custom_msg with
+symbol_get when its npuctl subsystem starts, so the order in which npu.ko
+and mv_giu_drv are loaded does not matter. symbol_get on 6.6 only accepts
+GPL-only exports. npu.ko is the only user of these two symbols.
+
+--- a/src/giu_custom_mgmt.c
++++ b/src/giu_custom_mgmt.c
+@@ -27,7 +27,7 @@
+ 
+ 	return 0;
+ }
+-EXPORT_SYMBOL(agnic_register_custom);
++EXPORT_SYMBOL_GPL(agnic_register_custom);
+ 
+ /*
+ ** agnic_send_custom_msg: send custom message.
+@@ -70,7 +70,7 @@
+ 
+ 	return 0;
+ }
+-EXPORT_SYMBOL(agnic_send_custom_msg);
++EXPORT_SYMBOL_GPL(agnic_send_custom_msg);
+ 
+ int agnic_mgmt_custom_process(struct agnic_adapter *adapter, u8 client_type, u8 client_id, u16 cmd_idx,
+ 					u8 cmd_code, void *msg, u16 len)

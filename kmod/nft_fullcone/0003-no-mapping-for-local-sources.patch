@@ -1,0 +1,19 @@
+nft_fullcone: no endpoint-independent mapping for UDP from the router's own addresses (IPv4)
+
+Such a mapping lets any host reach the local socket through the inbound fullcone
+rule; the DNAT state then passes the zone input chain's "ct status dnat accept".
+
+--- a/src/nf_nat_fullcone.c
++++ b/src/nf_nat_fullcone.c
+@@ -1343,6 +1343,11 @@ static unsigned int nf_nat_handle_postrouting(u8 nfproto, struct sk_buff *skb, u
+ 
+ 	}
+ 
++	/* no endpoint-independent mapping for the router's own sockets: inbound packets would reach them from any host */
++	if (nfproto == NFPROTO_IPV4 && protonum == IPPROTO_UDP &&
++	    inet_addr_type(net, ct_tuple_origin->src.u3.ip) == RTN_LOCAL)
++		protonum = 0;
++
+ 	if (protonum == IPPROTO_UDP) {
+ 		if (nfproto == NFPROTO_IPV4) {
+ 			ip = (ct_tuple_origin->src).u3.ip;

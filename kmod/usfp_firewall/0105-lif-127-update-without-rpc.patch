@@ -1,0 +1,39 @@
+usfp_firewall: no RPC for updates of LIF 127
+
+npu.ko marks bridges and bound l3 devices fp_capable with LIF 127 so that
+sp_connection_offload reaches them, and sp2fp then sends a LIF update for
+LIF 127 on every UP/DOWN/MTU/address event. The NPU never allocates LIF 127
+and rejects the update with an error. Answer without the RPC.
+
+--- a/src/kernel/x86/sp2fp_lif.c
++++ b/src/kernel/x86/sp2fp_lif.c
+@@ -43,6 +43,9 @@
+ #include "usfp_platform.h"
+ #include "usfp_pport.h"
+ 
++/* XGS136: LIF index of the devices xgs_brnh/xgs_l3dev mark fp_capable */
++#define XGS_LIF_NONE 127
++
+ static enum sp2fp_rc
+ __build_fpop_req(const struct fp_lif_config *lif_cfg_p,
+ 		struct usfp_fpop_req_add_update_lif *req,
+@@ -127,6 +130,19 @@
+ 	if (ret != SP2FP_RC_NO_ERROR)
+ 		return ret;
+ 
++	/*
++	 * XGS136: xgs_brnh and xgs_l3dev mark bridges and bound l3 devices
++	 * fp_capable with LIF 127, which the NPU never allocates. sp2fp sends
++	 * an update for it on every UP/DOWN/MTU/address event and the NPU
++	 * rejects updates of an unallocated LIF (SP2FP_RC_INVALID_PARAMETER).
++	 * There is nothing to update: answer without the RPC.
++	 */
++	if (lif_cfg_p->index.port_id == XGS_LIF_NONE) {
++		pr_usfp_dbg("LIF %d has no NPU entry, update skipped\n",
++			    XGS_LIF_NONE);
++		return SP2FP_RC_NO_ERROR;
++	}
++
+ 	ret = usfp_req_iface->lif_add_update(&req, sizeof(req));
+ 	if (ret != SP2FP_RC_NO_ERROR)
+ 		pr_err("%s: error, FP returned: %d\n", __func__, ret);

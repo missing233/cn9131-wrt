@@ -1,0 +1,15 @@
+diff -ruN a/src/kernel/x86/usfp_ipsec.c b/src/kernel/x86/usfp_ipsec.c
+--- a/src/kernel/x86/usfp_ipsec.c
++++ b/src/kernel/x86/usfp_ipsec.c
+@@ -635,9 +635,10 @@
+ 		}
+ 
+ 		if (xo && (xo->flags & XFRM_SEQ_DEFERRED)) {
++			/* GSO segments share one xfrm_offload: keep the flag set so each
++			 * segment takes its own sequence number from the NPU. */
+ 			xo->seq.low = seq;
+ 			xo->seq.hi = seq >> 32;
+-			xo->flags &= ~XFRM_SEQ_DEFERRED;
+ 		} else {
+ 			XFRM_SKB_CB(skb)->seq.output.low = seq;
+ 			XFRM_SKB_CB(skb)->seq.output.hi = seq >> 32;

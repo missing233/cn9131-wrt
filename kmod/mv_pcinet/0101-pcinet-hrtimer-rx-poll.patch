@@ -1,0 +1,228 @@
+Subject: [PATCH] pcinet: poll rx with a 1 ms hrtimer instead of HZ/100 jiffies
+
+mvmgmt0 has no rx doorbell, so both ends poll their rx ring. The jiffies
+timer (expires = jiffies + HZ/100) fires every 12 ms at HZ=250, which adds
+latency to every management message.
+
+- rx poll timer is an unpinned hrtimer, period poll_us (default 1000 us,
+  writable at runtime, >= 100). The callback hands the timer to napi when
+  the ring is non-empty; pcinet_rx_poll() re-arms it only when
+  napi_complete_done() returns true, so the timer and napi never both own
+  it.
+- stop: napi_disable() first, then hrtimer_cancel(); with napi off nothing
+  can re-arm the timer.
+- __PCINET_RX_ON tracks napi enabled, so a second stop or a stop before the
+  link came up does not spin in napi_disable() holding rtnl.
+- the timer is initialised once in pcinet_init().
+
+--- a/src/pcinet.c
++++ b/src/pcinet.c
+@@ -2,6 +2,7 @@
+ /* Copyright (c) (2020) Marvell. */
+ 
+ #include <linux/etherdevice.h>
++#include <linux/module.h>
+ #include <linux/version.h>
+ 
+ #include "pcinet.h"
+@@ -10,6 +11,34 @@
+ 
+ #define TXDONE_HRTIMER_PERIOD_NS	1000000UL
+ 
++/* Writable at runtime: the module cannot be reloaded on a running system
++ * (the host waits for the target's one-time handshake). */
++static unsigned int poll_us = 1000;
++
++static int poll_us_set(const char *val, const struct kernel_param *kp)
++{
++	unsigned int v;
++	int ret = kstrtouint(val, 0, &v);
++
++	/* a period near 0 re-fires the timer back to back: an irq storm */
++	if (ret || v < 100)
++		return -EINVAL;
++	WRITE_ONCE(poll_us, v);
++	return 0;
++}
++
++static const struct kernel_param_ops poll_us_ops = {
++	.set = poll_us_set,
++	.get = param_get_uint,
++};
++module_param_cb(poll_us, &poll_us_ops, &poll_us, 0644);
++MODULE_PARM_DESC(poll_us, "rx poll period in us, >= 100 (vendor period: 8000)");
++
++static inline ktime_t pcinet_poll_period(void)
++{
++	return ns_to_ktime((u64)READ_ONCE(poll_us) * NSEC_PER_USEC);
++}
++
+ static int pcinet_open(struct net_device *netdev);
+ static int pcinet_stop(struct net_device *netdev);
+ static int pcinet_free_port(struct pci_net *pcinet, struct pci_net_prv *priv);
+@@ -358,20 +387,6 @@
+ 	return skb;
+ }
+ 
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0))
+-#define INIT_TIMER(timer, func, _data)			\
+-	do {						\
+-		timer_setup(&timer, func, 0);		\
+-	} while (0)
+-#else
+-#define INIT_TIMER(timer, func, _data)			\
+-	do {			   			\
+-		timer.function = func;			\
+-		timer.data = (unsigned long)_data;	\
+- 		init_timer(&timer);			\
+- 	} while (0)
+-#endif
+-
+ #ifdef PCINET_DEBUG
+ static inline void print_skb(const struct sk_buff *skb)
+ {
+@@ -462,14 +477,12 @@
+ 		priv->stats.rx_bytes += rx_bytes;
+ 	}
+ 
+-	if (budget > 0) {
+-		napi_complete(napi);
+-
++	/* false: napi stays scheduled (missed schedule, busy poll) and keeps
++	 * the timer; re-arming then would let two contexts own it */
++	if (budget > 0 && napi_complete_done(napi, rx_done)) {
+ 		if (priv->polling) {
+-			/* mod_timer() seems correct but stuck here */
+-			del_timer(&priv->rx_poll_timer);
+-			priv->rx_poll_timer.expires = jiffies + (HZ / 100);
+-			add_timer(&priv->rx_poll_timer);
++			hrtimer_start(&priv->rx_poll_timer, pcinet_poll_period(),
++				      HRTIMER_MODE_REL);
+ 		} else {
+ 			if (!priv->host)
+ 				mv_dbell_enable(pcinet->fclt_nhdl, 0);
+@@ -499,26 +512,19 @@
+ /*
+ ** pcinet_rx() - network recieve function.
+ */
+-#if (LINUX_VERSION_CODE >= KERNEL_VERSION(4, 14, 0))
+-static void pcinet_rx(struct timer_list *t)
++static enum hrtimer_restart pcinet_rx(struct hrtimer *t)
+ {
+-	struct pci_net_prv *priv = from_timer(priv, t, rx_poll_timer);
+-#else
+-static void pcinet_rx(unsigned long data)
+-{
+-	struct net_device *netdev= (struct net_device *)data;
+-	struct pci_net_prv *priv = netdev_priv(netdev);
+-#endif
+-	struct pci_net_q *rx_q = priv->rx_q;
++	struct pci_net_prv *priv = container_of(t, struct pci_net_prv,
++						rx_poll_timer);
+ 
+-	if (!pcinet_q_empty(rx_q)) {
++	/* Hand the timer to napi; pcinet_rx_poll() re-arms it when done. */
++	if (!pcinet_q_empty(priv->rx_q)) {
+ 		napi_schedule(&priv->napi);
+-	} else {
+-		if (priv->polling) {
+-			priv->rx_poll_timer.expires = jiffies + (HZ / 100);
+- 			add_timer(&priv->rx_poll_timer);
+-		}
++		return HRTIMER_NORESTART;
+ 	}
++
++	hrtimer_forward_now(t, pcinet_poll_period());
++	return HRTIMER_RESTART;
+ }
+ 
+ /*
+@@ -544,15 +550,18 @@
+ 	struct pci_net_prv *priv = netdev_priv(netdev);
+ 	struct pci_net *pcinet = priv->pcinet;
+ 
+-	if (priv->polling)
+-		del_timer(&priv->rx_poll_timer);
+-	else {
+-		if (!priv->host)
++	netif_tx_disable(netdev);
++
++	/* napi_disable() on a disabled napi spins forever under rtnl: the peer's
++	 * stop already ran this, or the link never came up. */
++	if (test_and_clear_bit(__PCINET_RX_ON, &priv->flags)) {
++		if (!priv->polling && !priv->host)
+ 			mv_dbell_disable(pcinet->fclt_nhdl, 0);
++		napi_disable(&priv->napi);
++		/* napi is off, so nothing re-arms the timer after this */
++		if (priv->polling)
++			hrtimer_cancel(&priv->rx_poll_timer);
+ 	}
+-
+-	netif_tx_disable(netdev);
+-	napi_disable(&priv->napi);
+ 	netif_carrier_off(netdev);
+ 
+ 	return 0;
+@@ -693,11 +702,11 @@
+ 		return;
+ 
+ 	napi_enable(&priv->napi);
++	set_bit(__PCINET_RX_ON, &priv->flags);
+ 
+ 	if (priv->polling) {
+-		priv->rx_poll_timer.expires = jiffies + (HZ / 100);
+-		del_timer(&priv->rx_poll_timer);
+-		add_timer(&priv->rx_poll_timer);
++		hrtimer_start(&priv->rx_poll_timer, pcinet_poll_period(),
++			      HRTIMER_MODE_REL);
+ 	} else {
+ 		if (!priv->host)
+ 			mv_dbell_enable(priv->pcinet->fclt_nhdl, 0);
+@@ -818,8 +827,6 @@
+ 				pcinet_dev_err("%s Failed to request rx irq %d\n",
+ 						netdev->name, ret);
+ 		}
+-	} else {
+-		INIT_TIMER(priv->rx_poll_timer, pcinet_rx, netdev);
+ 	}
+ 
+ 	if (!priv->init_done) {
+@@ -832,7 +839,6 @@
+ 	pcinet_cfg->link_status = PCINET_NETIF_OPEN;
+ 	pcinet_cfg->link_change = true;
+ 
+-	del_timer(&priv->rx_poll_timer);
+ 	schedule_delayed_work(&priv->pcinet_link, HZ / 2);
+ 
+ 	pcinet_dev_info("%s: started\n", netdev->name);
+@@ -1192,6 +1198,11 @@
+ 
+ 	dbell_nr = 0;
+ 	priv->rx_notify = (dbell_nr) ? 1 : 0;
++
++	/* Not pinned: armed on a nohz_full CPU it moves to a housekeeping one, and
++	 * re-arms stay there (callback and napi run on the CPU that fired). */
++	hrtimer_init(&priv->rx_poll_timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
++	priv->rx_poll_timer.function = pcinet_rx;
+ 
+ 	hrtimer_init(&priv->tx_done_timer, CLOCK_MONOTONIC,
+ 			HRTIMER_MODE_REL_PINNED);
+--- a/src/pcinet.h
++++ b/src/pcinet.h
+@@ -83,7 +83,7 @@
+ 	u8			init_resources_done; /* on worker */
+ 	u8			pad[2];
+ 
+-	struct timer_list	rx_poll_timer;
++	struct hrtimer		rx_poll_timer;
+ 	struct hrtimer		tx_done_timer;
+ 	bool			timer_scheduled;
+ 	struct tasklet_struct	tx_done_tasklet;
+@@ -162,6 +162,7 @@
+ enum pcinet_flags {
+ 	__PCINET_RESETTING,
+ 	__PCINET_LINK_STOP,
++	__PCINET_RX_ON,		/* napi enabled, rx poll timer owned by rx */
+ };
+ 
+ #define local_virt_addr(priv, phys, virt)	\

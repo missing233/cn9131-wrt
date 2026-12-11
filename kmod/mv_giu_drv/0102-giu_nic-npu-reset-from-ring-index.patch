@@ -1,0 +1,93 @@
+Subject: [PATCH] giu_nic: treat an NPU-written ring index outside the ring as an NPU reset
+
+After an NPU-only reboot the tx consumer index can read 0xffff while the
+config status still has HOST_MGMT_READY set, so the status-only check in
+agnic_peer_reset() missed the reset.
+
+The NPU writes ring indices only below the ring size; an index at or above
+it means the NPU is gone, so report the reset from the index itself. The
+status check stays for the second phase, where the returning firmware
+zeroes the config area (and HOST_MGMT_READY); the all-ones status test is
+dropped.
+
+--- a/src/giu_nic.c
++++ b/src/giu_nic.c
+@@ -207,18 +207,19 @@
+ }
+ 
+ /*
+- * The ring indices live in the NPU config BAR. After an NPU reboot that BAR reads all-ones,
+- * and once the NPU firmware is back it is zeroed and HOST_MGMT_READY stays clear (only probe
+- * sets it). Call this after reading the peer index, so an index read across the reset is
+- * never used.
++ * idx was just read from the ring index array, which only the NPU writes and always below
++ * the ring size. While the NPU resets, that array reads all-ones (0xffff after the u16
++ * truncation) with the config status still intact; once its firmware is back the whole
++ * config area is zeroed and HOST_MGMT_READY stays clear (only probe sets it).
+  */
+-bool agnic_peer_reset(struct agnic_adapter *adapter)
++bool agnic_peer_reset(struct agnic_adapter *adapter, u16 idx, u16 ring_size)
+ {
+ 	u32 st = readl(&adapter->nic_cfg_base->status);
+ 
+-	if (likely(st != ~0U && (st & AGNIC_CFG_STATUS_HOST_MGMT_READY)))
++	if (likely(idx < ring_size && (st & AGNIC_CFG_STATUS_HOST_MGMT_READY)))
+ 		return false;
+-	pr_err_once("mv_giu_drv: npu reset detected (cfg status 0x%08x), ring processing stopped\n", st);
++	pr_err_once("mv_giu_drv: npu reset detected (ring index %u, cfg status 0x%08x), ring processing stopped\n",
++		    idx, st);
+ 	return true;
+ }
+ 
+@@ -251,7 +252,7 @@
+ 		     AGNIC_RING_NUM_OCCUPIED(cons_idx, clean_idx, ring->count) >
+ 		     AGNIC_RING_NUM_OCCUPIED(READ_ONCE(ring->tx_prod_shadow), clean_idx, ring->count))) {
+ 		/* Often the only path still scheduled once the NPU is gone, so report the reset here. */
+-		agnic_peer_reset(ring->adapter);
++		agnic_peer_reset(ring->adapter, cons_idx, ring->count);
+ 		pr_err_ratelimited("%s: tx consumer %u outside [%u, %u], not reclaiming\n",
+ 				   ring->netdev->name, cons_idx, clean_idx, ring->tx_prod_shadow);
+ 		return 0;
+@@ -1710,7 +1711,7 @@
+ 		return 0;
+ 
+ 	/* Stale descriptors left by a failed pport_do_receive() still carry a consumed cookie. */
+-	if (unlikely(agnic_peer_reset(adapter)))
++	if (unlikely(agnic_peer_reset(adapter, prod_idx, ring->count)))
+ 		return 0;
+ 
+ 	bp_ring = &adapter->bp_ring[ring->q_idx];
+--- a/src/giu_nic.h
++++ b/src/giu_nic.h
+@@ -551,6 +551,6 @@
+ int agnic_init_interrupt_scheme(struct agnic_adapter *adapter);
+ void agnic_clear_interrupt_scheme(struct agnic_adapter *adapter);
+ void agnic_net_remove(struct net_device *netdev);
+-bool agnic_peer_reset(struct agnic_adapter *adapter);
++bool agnic_peer_reset(struct agnic_adapter *adapter, u16 idx, u16 ring_size);
+ 
+ #endif /* _ARMADA_GIU_NIC_H_ */
+--- a/src/giu_nic_mgmt.c
++++ b/src/giu_nic_mgmt.c
+@@ -420,17 +420,18 @@
+ 	int desc_idx = 0, buf_pos;
+ 	int msg_buf_len, msg_buf_left, msg_len, copy_len;
+ 	int sg_msg; /* Indicates that S/G message is processed*/
+-	u16 cmd_idx;
++	u16 cmd_idx, prod_idx;
+ 	int ret = 0;
+ 
+ 	/* Check if anything should be done. */
+-	if (AGNIC_RING_IS_EMPTY(readl(ring->producer_p), ring->rx_cons_shadow)) {
++	prod_idx = readl(ring->producer_p);
++	if (AGNIC_RING_IS_EMPTY(prod_idx, ring->rx_cons_shadow)) {
+ 		agnic_debug(adapter, "Notification ring is empty.\n");
+ 		return -ENOMSG;
+ 	}
+ 
+ 	/* Replaying old notifications would complete live commands with stale data. */
+-	if (unlikely(agnic_peer_reset(adapter)))
++	if (unlikely(agnic_peer_reset(adapter, prod_idx, ring->count)))
+ 		return -ENOMSG;
+ 
+ 	/* Get a pointer to the next Rx descriptor and relevant mgmt buffer

@@ -1,0 +1,52 @@
+usfp_firewall: LIFs only for single 802.1Q devices directly on a port
+
+usfp_netdev_event configures a LIF for every VLAN device, keyed by (bottom
+port, own VID). The NPU keys a LIF by port and outer VID, so an 802.1ad or
+stacked device would overwrite or delete the LIF of the 802.1Q device with
+the same VID. Leave those as software devices; the load-time replay and the
+teardown use the same test.
+
+--- a/src/kernel/x86/usfp_netdev_mv.c
++++ b/src/kernel/x86/usfp_netdev_mv.c
+@@ -120,10 +120,22 @@
+ 		return false;
+ }
+ 
++/*
++ * The NPU keys a LIF by port and outer VID: only a single 802.1Q device directly
++ * on the port owns one.
++ */
++static inline bool
++vlan_dev_owns_lif(const struct net_device *netdev)
++{
++	return is_vlan_dev(netdev) &&
++	       vlan_dev_vlan_proto(netdev) == htons(ETH_P_8021Q) &&
++	       !is_vlan_dev(vlan_dev_priv(netdev)->real_dev);
++}
++
+ static inline bool
+ netdev_is_pport_vlan_dev(struct net_device *netdev, void *arg, int arg_len)
+ {
+-	if (is_vlan_dev(netdev) &&
++	if (vlan_dev_owns_lif(netdev) &&
+ 	    netdev_is_fp_capable(vlan_dev_real_dev(netdev), NULL, 0))
+ 		return true;
+ 
+@@ -1052,13 +1064,15 @@
+ 
+ 	switch (event) {
+ 	case NETDEV_REGISTER:
+-		(void)configure_lif_for_netdev(NULL, dev);
++		if (vlan_dev_owns_lif(dev))
++			(void)configure_lif_for_netdev(NULL, dev);
+ 		if (netdev_is_xfrm_vlan_dev(dev, NULL, 0))
+ 			usfp_ipsec_vlan_init(dev);
+ 		break;
+ 	case NETDEV_UNREGISTER:
+ 		usfp_ipsec_vlan_cleanup(dev);
+-		(void)remove_lif_for_netdev(NULL, dev);
++		if (vlan_dev_owns_lif(dev))
++			(void)remove_lif_for_netdev(NULL, dev);
+ 		break;
+ 	default:
+ 		break;

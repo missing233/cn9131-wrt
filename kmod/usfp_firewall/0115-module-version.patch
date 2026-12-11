@@ -1,0 +1,12 @@
+usfp_firewall: add a module version
+
+--- a/src/kernel/x86/usfp_main.c
++++ b/src/kernel/x86/usfp_main.c
+@@ -61,6 +61,7 @@
+ #include "usfp_platform.h"
+ 
+ MODULE_LICENSE("GPL");
++MODULE_VERSION("1.0.9-r8");
+ 
+ /* FP_FW_CFG_FINTRACK and FP_FW_CFG_INJ_RECOVERY are USFP only constructs
+  * and independent of FP_FW_CFG_DEFAULT; we enable them by default

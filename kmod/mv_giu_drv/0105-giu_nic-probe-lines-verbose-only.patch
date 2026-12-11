@@ -1,0 +1,29 @@
+Subject: [PATCH] giu_nic: probe lines naming the mux only in a verbose build
+
+"mv-pcimux0: Marvell GIU-NIC Network Adapter" and "agnic: mv-pcimux0:
+driver init done" name the GIU mux, a device the NPU drivers keep in a
+private namespace. They are kept for a -DXGS_VERBOSE build; a release
+build logs probe failures only.
+
+--- a/src/giu_nic.c
++++ b/src/giu_nic.c
+@@ -4289,7 +4289,9 @@
+ 	}
+ 	kfree(affinity_mask);
+ 
++#ifdef XGS_VERBOSE
+ 	agnic_info(probe, "Marvell GIU-NIC Network Adapter\n");
++#endif
+ 
+ 	return 0;
+ }
+@@ -4534,7 +4536,9 @@
+ 		return ret;
+ 	}
+ 
++#ifdef XGS_VERBOSE
+ 	agnic_dev_info("%s: driver init done\n", netdev->name);
++#endif
+ 
+ 	return 0;
+ }

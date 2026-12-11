@@ -1,0 +1,253 @@
+usfp_firewall: retransmission timeout for offloaded TCP connections
+
+Linux cuts a TCP connection's timeout to timeouts[TCP_CONNTRACK_RETRANS]
+after tcp_max_retrans identical segments in one direction. For an offloaded
+connection the NPU sees those segments and keeps the same counter, so read it
+from there.
+
+fw_fp_update_conn_stats records, as a bit per connection index, the TCP
+connections of the batch that carried traffic and whose timeout is longer than
+the RETRANS one. The stats message is handled in softirq and the RPC
+busy-waits with interrupts off, so a work item reads each connection with
+RPC_CMD_CONN_GET_FP_TCP_STATE and sets the RETRANS timeout when retrans >=
+tcp_max_retrans. Entries reclaimed or reused meanwhile are skipped. Counters
+CONN_RETRANS_QUERY / CONN_RETRANS_TIMEOUT.
+
+--- a/src/kernel/x86/sp2fp_conn.c
++++ b/src/kernel/x86/sp2fp_conn.c
+@@ -34,6 +34,7 @@
+ #include <linux/module.h>
+ #include <linux/spinlock.h>
+ #include <linux/vmalloc.h>
++#include <linux/workqueue.h>
+ 
+ #include <net/netfilter/nf_conntrack.h>
+ #include <net/netfilter/nf_conntrack_core.h>
+@@ -1942,6 +1943,112 @@
+ 					&live_uid, sizeof(uint32_t));
+ }
+ 
++/* nf_conntrack_proto_tcp: tcp_max_retrans identical segments in a row cut a longer state timeout
++ * to the RETRANS one. The NPU counts identical ACKs the same way; read it for offloaded
++ * connections whose state timeout is longer.
++ */
++static inline bool
++sp2fp_retrans_probe(u8 protonum, const unsigned int *to, u8 state)
++{
++	return protonum == IPPROTO_TCP && to[state] > to[TCP_CONNTRACK_RETRANS];
++}
++
++/* Timeout for the NPU's answer, 0 to leave the one just set from the stats. */
++static inline unsigned int
++sp2fp_retrans_timeout(int rc, u8 retrans, unsigned int max_retrans,
++		      const unsigned int *to, u8 state)
++{
++	if (rc != SP2FP_RC_NO_ERROR || retrans < max_retrans ||
++	    to[state] <= to[TCP_CONNTRACK_RETRANS])
++		return 0;
++	return to[TCP_CONNTRACK_RETRANS];
++}
++
++/* One bit per connection index, set from the stats CMSG (softirq) and taken by
++ * sp2fp_retrans_work in process context: the RPC busy-waits for the NPU with
++ * interrupts off and does not run on the CMSG receive path. Nothing is dropped:
++ * a bit set while the work runs is taken by the run that set_bit's schedule_work
++ * queues behind it. Requests made before a run collapse into one read, taken
++ * after the last stats update has set the state timeout, so the result is the
++ * one the last inline read would have given.
++ */
++static unsigned long *sp2fp_retrans_map;
++
++/* Process context, no FP lock held. */
++static void
++sp2fp_retrans_check(uint32_t conn_idx)
++{
++	struct conn_entry_data *conn = get_conn_entry_idx(g_connd, conn_idx);
++	spinlock_t *lk = get_conn_lock(g_connd, conn_idx_to_fp_id(g_connd, conn_idx));
++	struct usfp_fpop_req_tcp_state req = { .conn_idx = conn_idx };
++	struct fp2sp_cb_api *fp2sp_cb;
++	struct usfp_tcp_seq seq;
++	struct nf_tcp_net *tn;
++	struct nf_conn *ct;
++	unsigned int to;
++	uint16_t core;
++	bool probe;
++	int len = 0, rc;
++
++	if (!conn || !lk)
++		return;
++
++	/* the entry may have been freed or reused since the request */
++	spin_lock_bh(lk);
++	ct = conn->nfct;
++	probe = ct && sp2fp_retrans_probe(nf_ct_protonum(ct),
++					  nf_tcp_pernet(nf_ct_net(ct))->timeouts,
++					  ct->proto.tcp.state);
++	req.fp_conn_rev = conn->rev;
++	core = conn->core;
++	spin_unlock_bh(lk);
++	if (!probe)
++		return;
++
++	usfp_dbg_cntr_inc(USFP_DBG_CNTR_CONN_RETRANS_QUERY);
++	rc = usfp_req_iface->conn_get_fp_tcp_state(core, &req, sizeof(req),
++						   &seq, sizeof(seq), &len);
++	if (rc == SP2FP_RC_NO_ERROR && len != sizeof(seq))
++		rc = SP2FP_RC_GENERAL_ERROR;
++
++	spin_lock_bh(lk);
++	/* the rev moves on whenever the entry is freed, so the ct is still the probed one */
++	ct = conn->nfct;
++	if (ct && conn->rev == req.fp_conn_rev) {
++		tn = nf_tcp_pernet(nf_ct_net(ct));
++		to = sp2fp_retrans_timeout(rc, seq.retrans, tn->tcp_max_retrans,
++					   tn->timeouts, ct->proto.tcp.state);
++		rcu_read_lock();
++		fp2sp_cb = rcu_dereference(fp2sp_cb_ptr);
++		if (to && fp2sp_cb && fp2sp_cb->fp2sp_ct_refresh_acct_pkts) {
++			fp2sp_cb->fp2sp_ct_refresh_acct_pkts(ct, NULL, to, 0);
++			usfp_dbg_cntr_inc_bh(USFP_DBG_CNTR_CONN_RETRANS_TIMEOUT);
++		}
++		rcu_read_unlock();
++	}
++	spin_unlock_bh(lk);
++}
++
++static void
++sp2fp_retrans_sweep(unsigned long *map, unsigned int cnt)
++{
++	unsigned int idx;
++
++	for_each_set_bit(idx, map, cnt) {
++		if (test_and_clear_bit(idx, map))
++			sp2fp_retrans_check(idx);
++		cond_resched();
++	}
++}
++
++static void
++sp2fp_retrans_work_fn(struct work_struct *work)
++{
++	sp2fp_retrans_sweep(sp2fp_retrans_map, g_connd->conns_cnt);
++}
++
++static DECLARE_WORK(sp2fp_retrans_work, sp2fp_retrans_work_fn);
++
+ enum fp2sp_rc
+ fw_fp_update_conn_stats(const uint32_t *conn_fp_id_buf,
+ 			const struct fp_traffic_stats conn_stats_buf[][2],
+@@ -1955,6 +2062,7 @@
+ 	uint32_t conn_idx, conn_fp_id;
+ 	int i;
+ 	struct sp_func_kernel *spk_api_cb;
++	bool queued = false;
+ 
+ 	usfp_dbg_cntr_inc_bh(USFP_DBG_CNTR_UPDATE_CONN_STATS);
+ 	if (!conn_fp_id_buf || !conn_stats_buf || !conn_rev_num_buf ||
+@@ -2046,6 +2154,11 @@
+ 				spk_api_cb->sp_reclaim_connection_p(ct);
+ 				spin_unlock(&ct->lock);
+ 			}
++		} else if (sp2fp_retrans_probe(nf_ct_protonum(ct),
++				nf_tcp_pernet(nf_ct_net(ct))->timeouts,
++				ct->proto.tcp.state)) {
++			set_bit(conn_idx, sp2fp_retrans_map);
++			queued = true;
+ 		}
+ 	}
+ 
+@@ -2054,6 +2167,9 @@
+ 
+ 	local_bh_enable();
+ 
++	if (queued)
++		schedule_work(&sp2fp_retrans_work);
++
+ 	return FP2SP_RC_NO_ERROR;
+ }
+ 
+@@ -2237,14 +2353,24 @@
+ 	memset(g_connd->conns, 0,
+ 	       sizeof(g_connd->conns[0]) * pi->max_conn_entries);
+ 
++	sp2fp_retrans_map = vzalloc(BITS_TO_LONGS(pi->max_conn_entries) *
++				    sizeof(unsigned long));
++	if (sp2fp_retrans_map == NULL) {
++		ret = -ENOMEM;
++		goto err_conns_free;
++	}
++
+ 	ret = register_ust_notifier(&fp_tcp_liberal_notifier_func);
+ 	if (ret < 0) {
+ 		pr_err("register_ust_notifier() failed: %d\n", ret);
+-		goto err_conns_free;
++		goto err_map_free;
+ 	}
+ 
+ 	return 0;
+ 
++err_map_free:
++	vfree(sp2fp_retrans_map);
++	sp2fp_retrans_map = NULL;
+ err_conns_free:
+ 	vfree(g_connd->conns);
+ err_idxa:
+@@ -2397,6 +2523,10 @@
+ 
+ 	unregister_ust_notifier(&fp_tcp_liberal_notifier_func);
+ 
++	flush_work(&sp2fp_retrans_work);
++	vfree(sp2fp_retrans_map);
++	sp2fp_retrans_map = NULL;
++
+ 	for (i = 0; i < g_connd->id_domains; i++)
+ 		free_idx_alloc(g_connd->idd[i].idxa);
+ 
+--- a/src/kernel/x86/usfp_dbg_cntrs.h
++++ b/src/kernel/x86/usfp_dbg_cntrs.h
+@@ -131,6 +131,8 @@
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_DISABLE_INJECT_RECOVERY)  \
+ 	/* Slowpath to fastpath APIs */ \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_UPDATE_CONN_STATS)  \
++	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_CONN_RETRANS_QUERY)  \
++	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_CONN_RETRANS_TIMEOUT)  \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_UPDATE_IPSEC_SA_STATS)  \
+ 	/* IPS Load balance table APIs */ \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_INIT_IPS_LB_TBL)  \
+--- a/src/kernel/x86/usfp_req_iface.h
++++ b/src/kernel/x86/usfp_req_iface.h
+@@ -25,6 +25,9 @@
+ 	int (*conn_reclaim_fp)(unsigned int lb, void *req_wr, unsigned int req_wr_len,
+ 			void *req_rd, unsigned int req_rd_len,
+ 			int *resp_len);
++	int (*conn_get_fp_tcp_state)(unsigned int lb, void *req_wr, unsigned int req_wr_len,
++			void *req_rd, unsigned int req_rd_len,
++			int *resp_len);
+ 	int (*add_live_uid)(unsigned int lb, void *req_wr, unsigned int req_wr_len);
+ 	int (*delete_live_uid)(unsigned int lb, void *req_wr, unsigned int req_wr_len);
+ 	/* mflow */
+--- a/src/kernel/x86/usfp_req_rpc.c
++++ b/src/kernel/x86/usfp_req_rpc.c
+@@ -83,6 +83,14 @@
+ 			req_wr, req_wr_len, req_rd, req_rd_len, resp_len);
+ }
+ 
++static int conn_get_fp_tcp_state(unsigned int lbgrp, void *req_wr, unsigned int req_wr_len,
++				void *req_rd, unsigned int req_rd_len,
++				int *resp_len)
++{
++	return sp2fp_rpc_communicate(RPC_CMD_CONN_GET_FP_TCP_STATE, lbgrp,
++			req_wr, req_wr_len, req_rd, req_rd_len, resp_len);
++}
++
+ static int add_live_uid(unsigned int lb, void *req_wr, unsigned int req_wr_len)
+ {
+ 	return sp2fp_rpc_communicate(RPC_CMD_ADD_LIVE_UID, lb, req_wr, req_wr_len,
+@@ -336,6 +344,7 @@
+ 	g_usfp_req_iface.conn_modify_fp_verdict = conn_modify_fp_verdict;
+ 	g_usfp_req_iface.conn_cfg_fp_tcp_seq_chk = conn_cfg_fp_tcp_seq_chk;
+ 	g_usfp_req_iface.conn_reclaim_fp = conn_reclaim_fp;
++	g_usfp_req_iface.conn_get_fp_tcp_state = conn_get_fp_tcp_state;
+ 
+ 	g_usfp_req_iface.add_live_uid = add_live_uid;
+ 	g_usfp_req_iface.delete_live_uid = delete_live_uid;

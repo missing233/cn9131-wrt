@@ -1,0 +1,68 @@
+usfp_firewall: IPsec offload gate; resync firewall config after an NPU restart
+
+usfp_ipsec_offload_gate(bool) is called by npu.ko together with the sp2fp
+offload mode. While closed, xdo_dev_state_add refuses every new SA with
+-EOPNOTSUPP. usfp_fw_cfg_resync() pushes the global firewall config to the
+NPU again after an NPU restart.
+
+--- a/src/kernel/x86/usfp_ipsec.c
++++ b/src/kernel/x86/usfp_ipsec.c
+@@ -67,6 +67,27 @@
+ /* Number of times to retry if RPC return -EAGAIN */
+ #define SA_RETRY_MAX 16
+ 
++/*
++ * Acceleration master switch for IPsec crypto offload. Closed, every new SA is refused
++ * (-EOPNOTSUPP). npu.ko sets the gate together with the sp2fp offload mode.
++ */
++static bool usfp_ipsec_gate_open = true;
++
++void usfp_ipsec_offload_gate(bool open)
++{
++	WRITE_ONCE(usfp_ipsec_gate_open, open);
++#ifdef XGS_VERBOSE
++	pr_info("usfp_ipsec: crypto offload %s by the acceleration switch\n", open ? "enabled" : "disabled");
++#endif
++}
++EXPORT_SYMBOL_GPL(usfp_ipsec_offload_gate);
++
++bool usfp_ipsec_offload_gate_open(void)
++{
++	return READ_ONCE(usfp_ipsec_gate_open);
++}
++EXPORT_SYMBOL_GPL(usfp_ipsec_offload_gate_open);
++
+ static const struct xfrmdev_ops usfp_ipsec_xfrmdev_ops;
+ 
+ /*
+@@ -699,6 +720,10 @@
+ 	if (x->xso.type == XFRM_DEV_OFFLOAD_PACKET)
+ 		return -EINVAL;
+ 
++	/* after the packet-mode check: -EOPNOTSUPP for a packet SA trips a WARN in xfrm_dev_state_add */
++	if (!READ_ONCE(usfp_ipsec_gate_open))
++		return -EOPNOTSUPP;
++
+ 	netdev = sa_pport(x);
+ 	if (netdev == NULL)
+ 		return -EOPNOTSUPP;
+--- a/src/kernel/x86/sp2fp_fw_state.c
++++ b/src/kernel/x86/sp2fp_fw_state.c
+@@ -354,3 +354,17 @@
+ 
+ 	return 0;
+ }
++
++/*
++ * After an NPU restart the NPU config word is at its default while the x86 copy keeps the old
++ * value: set the offload bit and push the whole config word again.
++ */
++int usfp_fw_cfg_resync(bool offload)
++{
++	int err = fw_fp_offload_mode(offload ? 1 : 0);
++
++	if (err != SP2FP_RC_NO_ERROR)
++		return -EIO;
++	return sp2fp_fw_cfg_set(fp_fw_cfg_params);
++}
++EXPORT_SYMBOL_GPL(usfp_fw_cfg_resync);

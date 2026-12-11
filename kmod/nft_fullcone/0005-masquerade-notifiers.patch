@@ -1,0 +1,65 @@
+nft_fullcone: register the masquerade notifiers itself
+
+The expression sets masq_index like nft_masq; without the notifiers a WAN
+address change or device down leaves its conntracks with the old address.
+They are refcounted, so this does not depend on nft_masq being loaded.
+
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -21,6 +21,7 @@
+ #include <linux/netfilter/nf_tables.h>
+ #include <net/netfilter/nf_tables.h>
+ #include <net/netfilter/nf_nat.h>
++#include <net/netfilter/nf_nat_masquerade.h>
+ 
+ #include <linux/workqueue.h>
+ 
+@@ -416,21 +417,26 @@ static int __init nft_fullcone_module_init(void)
+ {
+ 	int ret;
+ 
+-	ret = nft_fullcone_module_init_ipv6();
++	/* masq_index is set here, so address and device events must clear its conntracks as for nft_masq */
++	ret = nf_nat_masquerade_inet_register_notifiers();
+ 	if (ret < 0)
+ 		return ret;
+ 
++	ret = nft_fullcone_module_init_ipv6();
++	if (ret < 0)
++		goto err_masq;
++
+ 	ret = nft_fullcone_module_init_inet();
+ 	if (ret < 0) {
+ 		nft_fullcone_module_exit_ipv6();
+-		return ret;
++		goto err_masq;
+ 	}
+ 
+ 	ret = nft_register_expr(&nft_fullcone_ipv4_type);
+ 	if (ret < 0) {
+ 		nft_fullcone_module_exit_inet();
+ 		nft_fullcone_module_exit_ipv6();
+-		return ret;
++		goto err_masq;
+ 	}
+ 
+ 	wq = create_singlethread_workqueue(NF_FULLCONE_WORKQUEUE_NAME);
+@@ -439,6 +445,10 @@ static int __init nft_fullcone_module_init(void)
+ 	}
+ 
+ 	return ret;
++
++err_masq:
++	nf_nat_masquerade_inet_unregister_notifiers();
++	return ret;
+ }
+ 
+ static void __exit nft_fullcone_module_exit(void)
+@@ -455,6 +465,7 @@ static void __exit nft_fullcone_module_exit(void)
+ 
+ 	nf_nat_fullcone_handle_dying_tuples();
+ 	nf_nat_fullcone_destroy_mappings();
++	nf_nat_masquerade_inet_unregister_notifiers();
+ }
+ 
+ module_init(nft_fullcone_module_init);

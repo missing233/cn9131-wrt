@@ -1,0 +1,36 @@
+--- a/src/kernel/x86/sp2fp_conn.c
++++ b/src/kernel/x86/sp2fp_conn.c
+@@ -882,6 +882,23 @@
+ 	return SP2FP_RC_NO_ERROR;
+ }
+ 
++/*
++ * conntrack sets BE_LIBERAL on both directions of a connection picked up mid-stream
++ * (tcp_loose) or handed to a flowtable. The NPU has a single liberal switch; strict
++ * checking against the guessed window punts every segment (TO_KN_TCP_SEQ_CHK_INVALID).
++ */
++static bool sp2fp_tcp_seq_chk_on(struct nf_conn *nfct)
++{
++	const struct ip_ct_tcp *tcp = &nfct->proto.tcp;
++
++	if (UST_CHECK_FLAG_ATOMIC(nfct, UST_FLAG_TCP_BE_LIBERAL))
++		return false;
++	if (nf_tcp_pernet(nf_ct_net(nfct))->tcp_be_liberal)
++		return false;
++	return !(tcp->seen[IP_CT_DIR_ORIGINAL].flags &
++		 tcp->seen[IP_CT_DIR_REPLY].flags & IP_CT_TCP_FLAG_BE_LIBERAL);
++}
++
+ static void
+ sp2fp_conn_populate(struct nf_conn *nfct, struct ips_lb_entry *ips_lb_ent,
+ 		const struct conn_fp_info *conn_fp_info_p, uint32_t conn_fp_id,
+@@ -931,8 +948,7 @@
+ 		req->fp_conn.tcp.reply_td_scale =
+ 			tcp_p->seen[IP_CT_DIR_REPLY].td_scale;
+ 
+-		req->fp_conn.tcp.seq_chk_on =
+-			!(UST_CHECK_FLAG_ATOMIC(nfct, UST_FLAG_TCP_BE_LIBERAL));
++		req->fp_conn.tcp.seq_chk_on = sp2fp_tcp_seq_chk_on(nfct);
+ 
+ 		if (conn_fp_info_p->sp_if_tcp_seq_chk_fails)
+ 			req->fp_conn.tcp.sp_if_seq_chk_fails = 1;

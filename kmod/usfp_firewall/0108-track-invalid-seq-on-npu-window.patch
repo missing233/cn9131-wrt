@@ -1,0 +1,66 @@
+usfp_firewall: judge an offloaded TCP segment the NPU rejects on the NPU's window
+
+The NPU punts a segment that fails its window check and answers
+SP2FP_RC_INVALID_TCP_SEQ to sp_track_connection. tcp_in_window() then runs
+on the window copied at offload time, so nearly every such segment becomes
+INVALID and loses its NAT.
+
+On SP2FP_RC_INVALID_TCP_SEQ load the NPU's window into
+ct->proto.tcp.seen[] first. Counter TRACK_CONN_WINDOW_SYNC.
+
+--- a/src/kernel/x86/sp2fp_conn.c
++++ b/src/kernel/x86/sp2fp_conn.c
+@@ -1230,6 +1230,33 @@
+ 	return ret;
+ }
+ 
++/*
++ * The NPU rejected the segment: load the NPU's window into conntrack before tcp_in_window()
++ * judges it again. Caller holds the ct lock.
++ */
++static void
++sp2fp_load_fp_window(unsigned int lbgrp, uint32_t conn_idx, uint16_t rev,
++		     struct ip_ct_tcp *tcp)
++{
++	struct usfp_fpop_req_tcp_state req = {
++		.conn_idx = conn_idx, .fp_conn_rev = rev,
++	};
++	struct usfp_tcp_seq seq;
++	int i, len = 0;
++
++	if (usfp_req_iface->conn_get_fp_tcp_state(lbgrp, &req, sizeof(req),
++						  &seq, sizeof(seq), &len) !=
++	    SP2FP_RC_NO_ERROR || len != sizeof(seq))
++		return;
++	for (i = 0; i < IP_CT_DIR_MAX; i++) {
++		tcp->seen[i].td_end = seq.seen[i].td_end;
++		tcp->seen[i].td_maxend = seq.seen[i].td_maxend;
++		tcp->seen[i].td_maxwin = seq.seen[i].td_maxwin;
++		tcp->seen[i].td_maxack = seq.seen[i].td_maxack;
++	}
++	usfp_dbg_cntr_inc_bh(USFP_DBG_CNTR_TRACK_CONN_WINDOW_SYNC);
++}
++
+ enum sp2fp_rc
+ fw_fp_track_conn(uint64_t conn_fp_id_64, const struct sk_buff *skb,
+ 		 enum ip_conntrack_dir dir, uint32_t len,
+@@ -1410,6 +1437,9 @@
+ 		ret = -ETIMEDOUT;
+ 	} else if (ret == SP2FP_RC_INVALID_CONN) {
+ 		usfp_dbg_cntr_inc_bh(USFP_DBG_CNTR_TRACK_CONN_REMOTE_ERR);
++	} else if (ret == SP2FP_RC_INVALID_TCP_SEQ && ip_ct_tcp_p) {
++		sp2fp_load_fp_window(lbgrp, req.conn_idx, req.fp_conn_rev,
++				     ip_ct_tcp_p);
+ 	}
+ 
+ 	return ret;
+--- a/src/kernel/x86/usfp_dbg_cntrs.h
++++ b/src/kernel/x86/usfp_dbg_cntrs.h
+@@ -71,6 +71,7 @@
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_TRACK_CONN_RACE) \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_TRACK_CONN_PARM_ERR) \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_TRACK_CONN_REMOTE_ERR) \
++	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_TRACK_CONN_WINDOW_SYNC) \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_MODIFY_CONN)  \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_MODIFY_CONN_VERDICT)  \
+ 	USFP_DBG_CNTR_OP(USFP_DBG_CNTR_ENABLE_CONN_TCP_SEQ_CHK)  \

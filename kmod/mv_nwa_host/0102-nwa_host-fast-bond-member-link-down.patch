@@ -1,0 +1,171 @@
+Subject: [PATCH] nwa_host: poll bond member links every 100 ms, drop carrier at once
+
+Link state of pport ports reaches the host only through the 1 s
+ALL_COMB_PORT_INFO poll, and mv_pport raises or drops carrier from that
+cache in its own 500 ms link work, so a failed bond member stayed in the
+bond for over a second.
+
+- ports whose pport netdev is a bond or team port read their link with a
+  PORT_ATTR_GET STATE every 100 ms, from the same nwa work; the 1 s port
+  info poll no longer sets their state, so each port has one link source.
+- link loss sets the cached state and calls netif_carrier_off on the pport
+  netdev right away. Link up refreshes the ethtool cache first, and carrier
+  is raised by the pport link work.
+- a failed read keeps the last state: a mailbox timeout is not a link loss.
+- the pport netdev is found by the ifindex recorded at registration, under
+  RCU, and checked to still be the same pport with that tag.
+
+--- a/module-host/mv_nwa_host.h
++++ b/module-host/mv_nwa_host.h
+@@ -338,6 +338,7 @@
+ 	u32 config_features; /* configurable hw_features */
+ 	u64 stats[NWA_PORT_CNT_MAX];
+ 	u64 stats_cleared[NWA_PORT_CNT_MAX];
++	int ifindex;		/* pport netdev */
+ 	/* link and pause cache for ethtool reads, which run under rtnl */
+ 	u32 speed;		/* last speed in the combined port info */
+ 	u32 cache_gen;		/* bumped by every set that changes link or pause */
+--- a/module-host/mv_nwa_host.c
++++ b/module-host/mv_nwa_host.c
+@@ -24,6 +24,8 @@
+ 
+ struct nwa_mailbox npu_mailbox;
+ static u16 wq_delay = (NWA_WQ_DELAY * HZ) / 1000;
++static u16 bond_poll_delay = (100 * HZ) / 1000;
++static unsigned long port_info_due;
+ struct net_device *real_dev;
+ 
+ static struct kobject *nwa_kobject;
+@@ -349,7 +351,31 @@
+ }
+ 
+ static void nwa_port_cache_refresh(struct nwa_dev_port *port);
++
++/* Under rcu_read_lock. The ifindex is reused once the pport is deleted. */
++static struct net_device *nwa_port_netdev(struct nwa_dev_port *port)
++{
++	struct net_device *dev = dev_get_by_index_rcu(&init_net, port->ifindex);
++	u16 tag;
++
++	if (dev && !pport_get_port_tag(dev, &tag) && tag == port->tag)
++		return dev;
++	return NULL;
++}
++
++static bool nwa_port_in_bond(struct nwa_dev_port *port)
++{
++	struct net_device *dev;
++	bool ret;
++
++	rcu_read_lock();
++	dev = nwa_port_netdev(port);
++	ret = dev && netif_is_lag_port(dev);
++	rcu_read_unlock();
+ 
++	return ret;
++}
++
+ static int nwa_get_ports_comb_port_info(void)
+ {
+ 	struct nwa_msg_comb_ports_info_ret *resp;
+@@ -377,6 +403,8 @@
+ 	for (i = 0; i < npu_mailbox.dev.port_count; i++) {
+ 		struct nwa_dev_port *port = &npu_mailbox.dev.port[i];
+ 		struct comb_port_info_ret *info = &resp->port_info[i];
++		/* bond members take their link from nwa_bond_link_poll() */
++		u8 state = nwa_port_in_bond(port) ? port->state : info->state;
+ 
+ 		req->port_info[i].port_id = npu_mailbox.dev.port[i].tag;
+ 		/* refresh before publishing link up: pport raises carrier from
+@@ -384,10 +412,10 @@
+ 		 */
+ 		if (!(port->flags & NWA_LAG_PORT_FLAG) &&
+ 		    (port->cache_done != port->cache_gen ||
+-		     (info->state && (!port->state || info->speed != port->speed))))
++		     (state && (!port->state || info->speed != port->speed))))
+ 			nwa_port_cache_refresh(port);
+ 		port->speed = info->speed;
+-		port->state = info->state;
++		port->state = state;
+ 		memcpy(npu_mailbox.dev.port[i].stats, resp->port_info[i].stats,
+ 		       sizeof(resp->port_info[i].stats));
+ 	}
+@@ -531,6 +559,7 @@
+ 		}
+ 	}
+ 
++	port_info_due = jiffies + wq_delay;
+ 	nwa_get_ports_comb_port_info();
+ 	nwa_create_pports(dev);
+ 
+@@ -538,16 +567,22 @@
+ 			   wq_delay);
+ }
+ 
++static void nwa_bond_link_poll(void);
++
+ static void nwa_wq_pors_info(struct work_struct *work)
+ {
+ 	struct delayed_work *delay = to_delayed_work(work);
+ 	struct nwa_device *dev = container_of(delay, struct nwa_device,
+ 					      pors_info_task);
+ 
+-	nwa_get_ports_comb_port_info();
++	nwa_bond_link_poll();
++	if (time_after_eq(jiffies, port_info_due)) {
++		port_info_due = jiffies + wq_delay;
++		nwa_get_ports_comb_port_info();
++	}
+ 
+ 	queue_delayed_work(dev->dev_wq, &dev->pors_info_task,
+-			   wq_delay);
++			   bond_poll_delay);
+ }
+ 
+ static int nwa_send_req_resp_common(struct nwa_msg_port_attr_cmd *req,
+@@ -644,6 +679,36 @@
+ 	*state = resp.param.state;
+ 
+ 	return err;
++}
++
++/* Bond members are read every 100 ms and a link loss drops carrier at once;
++ * link up refreshes the cache first and leaves carrier to the pport link work.
++ */
++static void nwa_bond_link_poll(void)
++{
++	struct net_device *dev;
++	bool link;
++	int i;
++
++	for (i = 0; i < npu_mailbox.dev.port_count; i++) {
++		struct nwa_dev_port *port = &npu_mailbox.dev.port[i];
++
++		/* a failed read (mailbox timeout, NPU gone) is not a link loss */
++		if (!nwa_port_in_bond(port) ||
++		    nwa_port_state_get(port->tag, &link) || link == !!port->state)
++			continue;
++		if (link) {
++			nwa_port_cache_refresh(port);
++			port->state = 1;
++			continue;
++		}
++		port->state = 0;
++		rcu_read_lock();
++		dev = nwa_port_netdev(port);
++		if (dev)
++			netif_carrier_off(dev);
++		rcu_read_unlock();
++	}
+ }
+ 
+ static int nwa_port_cached_state_get(u16 port_id, bool *state)
+@@ -1518,6 +1583,8 @@
+ 			rtnl_unlock();
+ 			break;
+ 		}
++		dev->port[i].ifindex =
++			pport_find_dev(real_dev, dev->port[i].tag)->ifindex;
+ 		if (dev->port[i].flags & NWA_LAG_PORT_FLAG)
+ 			ret = register_pport_hw_ops(real_dev, dev->port[i].tag,
+ 						    &nwa_pport_lag_port_ops);

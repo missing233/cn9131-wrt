@@ -1,0 +1,1 @@
+obj-m += xgs_npuctl.o

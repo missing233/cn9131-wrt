@@ -1,0 +1,17 @@
+nft_fullcone: validate() of 6.6.113 and later (ImmortalWrt openwrt-24.10
+package/network/utils/fullconenat-nft/patches/010-fix-build-with-kernel-6.6.patch, unchanged)
+
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -121,7 +121,11 @@ static int exp_event_cb(unsigned int events, const struct nf_exp_event *item)
+ }
+ #endif
+ 
++#if (LINUX_VERSION_CODE >= KERNEL_VERSION(6, 6, 113)) && (LINUX_VERSION_CODE < KERNEL_VERSION(6, 7, 0))
++static int nft_fullcone_validate(const struct nft_ctx *ctx, const struct nft_expr *expr)
++#else
+ static int nft_fullcone_validate(const struct nft_ctx *ctx, const struct nft_expr *expr, const struct nft_data **data)
++#endif
+ {
+ 	int err;
+ 

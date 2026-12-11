@@ -1,0 +1,76 @@
+pport: take a forced speed without a duplex as full duplex.
+
+Without link the settings read back carry DUPLEX_UNKNOWN, so writing them back
+with autoneg off and a speed was refused with -EINVAL. Treat an unknown duplex
+as full duplex in that case.
+
+--- a/pport_dev.c
++++ b/pport_dev.c
+@@ -1293,6 +1293,17 @@
+ 	}
+ 
+ 	return features;
++}
++
++/* Without link, or with the port down, the settings read back carry no duplex: a forced speed
++ * written with them means full duplex.
++ */
++static u8 pport_forced_duplex(u8 autoneg, u32 speed, u8 duplex)
++{
++	if (autoneg == AUTONEG_DISABLE && speed && speed != SPEED_UNKNOWN &&
++	    duplex == DUPLEX_UNKNOWN)
++		return DUPLEX_FULL;
++	return duplex;
+ }
+ 
+ static int pport_ethtool_set_link_ksettings(struct net_device *dev,
+@@ -1302,6 +1313,7 @@
+ 	u8 tp_mdix_ctrl = cmd->base.eth_tp_mdix_ctrl;
+ 	unsigned long adv = 0;
+ 	u32 speed = cmd->base.speed;
++	u8 duplex = pport_forced_duplex(cmd->base.autoneg, speed, cmd->base.duplex);
+ 	int err;
+ 
+ 	/* set mdix only if supported */
+@@ -1329,8 +1341,8 @@
+ 	/* Check autoneg off config */
+ 	if (cmd->base.autoneg == AUTONEG_DISABLE &&
+ 	    (!cmd->base.speed ||
+-	     (cmd->base.duplex != DUPLEX_HALF &&
+-	      cmd->base.duplex != DUPLEX_FULL)))
++	     (duplex != DUPLEX_HALF &&
++	      duplex != DUPLEX_FULL)))
+ 		return -EINVAL;
+ 
+ 	if (!(*pport->ksettings.link_modes.supported & SUPPORTED_Autoneg) &&
+@@ -1338,18 +1350,18 @@
+ 		return -EOPNOTSUPP;
+ 
+ 	/* no speed given (port down or no link): half duplex is checked against the port's speed */
+-	if (speed == SPEED_UNKNOWN && cmd->base.duplex == DUPLEX_HALF &&
++	if (speed == SPEED_UNKNOWN && duplex == DUPLEX_HALF &&
+ 	    pport_hw_link_speed_get(pport, pport->pport_id, &speed))
+ 		return -EOPNOTSUPP;
+ 
+-	if (speed != SPEED_UNKNOWN && speed > 100 && cmd->base.duplex == DUPLEX_HALF)
++	if (speed != SPEED_UNKNOWN && speed > 100 && duplex == DUPLEX_HALF)
+ 		return -EOPNOTSUPP;
+ 
+ 	/* the NPU requests go to the ordered queue like open and stop; the cache holds the request */
+ 	spin_lock(&pport->req_lock);
+ 	pport->ks_req.autoneg = cmd->base.autoneg;
+ 	pport->ks_req.speed = speed;
+-	pport->ks_req.duplex = cmd->base.duplex;
++	pport->ks_req.duplex = duplex;
+ 	/* an advertising change still queued stays unless this one replaces it */
+ 	if (*cmd->link_modes.advertising && adv != *pport->ksettings.link_modes.advertising)
+ 		pport->ks_req.adv = adv;
+@@ -1357,7 +1369,7 @@
+ 	spin_unlock(&pport->req_lock);
+ 
+ 	pport->ksettings.base.autoneg = cmd->base.autoneg;
+-	pport->ksettings.base.duplex = cmd->base.duplex;
++	pport->ksettings.base.duplex = duplex;
+ 	if (speed != SPEED_UNKNOWN)
+ 		pport->ksettings.base.speed = speed;
+ 	if (*cmd->link_modes.advertising)

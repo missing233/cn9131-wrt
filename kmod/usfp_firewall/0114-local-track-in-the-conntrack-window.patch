@@ -1,0 +1,67 @@
+usfp_firewall: keep a locally tracked segment in conntrack's window
+
+fw_fp_track_conn() accepts the first segments after offload itself
+(do_local_track) and the kernel skips tcp_in_window() for them, so their
+sequence space is in neither window. After a reclaim the NPU's td_end
+overwrites conntrack's and the peer's ACK can be marked INVALID.
+
+Advance conntrack's td_end for a locally tracked segment as tcp_in_window()
+does, and keep the later td_end when the NPU's window is written back.
+
+--- a/src/kernel/x86/sp2fp_conn.c
++++ b/src/kernel/x86/sp2fp_conn.c
+@@ -500,6 +500,23 @@
+ 	conn_stats_p->packets = GET_PACKETS(usfp_stats_p->bytes_ol_and_packets);
+ }
+ 
++/*
++ * do_local_track() segments reach neither the NPU nor tcp_in_window(): advance td_end here.
++ * When the NPU window is loaded back, keep the later td_end of the two.
++ */
++static uint32_t
++sp2fp_td_end(uint32_t host, uint32_t fp)
++{
++	return (int32_t)(host - fp) > 0 ? host : fp;
++}
++
++static void
++sp2fp_local_track_seen(struct ip_ct_tcp *tcp, enum ip_conntrack_dir dir,
++		       uint32_t end)
++{
++	tcp->seen[dir].td_end = sp2fp_td_end(end, tcp->seen[dir].td_end);
++}
++
+ static void
+ update_ip_ct_tcp(struct ip_ct_tcp *tcp_seq_p,
+ 		 const struct usfp_tcp_seq *fp_tcp_seq_p)
+@@ -510,7 +527,8 @@
+ 	if (fp_fw_cfg_params & FP_FW_CFG_TCP_SEQ_CHK) {
+ 		for (i = 0; i < IP_CT_DIR_MAX; i++) {
+ 			tcp_seq_p->seen[i].td_end =
+-				fp_tcp_seq_p->seen[i].td_end;
++				sp2fp_td_end(tcp_seq_p->seen[i].td_end,
++					     fp_tcp_seq_p->seen[i].td_end);
+ 			tcp_seq_p->seen[i].td_maxend =
+ 				fp_tcp_seq_p->seen[i].td_maxend;
+ 			tcp_seq_p->seen[i].td_maxack =
+@@ -1260,7 +1278,8 @@
+ 	    SP2FP_RC_NO_ERROR || len != sizeof(seq))
+ 		return;
+ 	for (i = 0; i < IP_CT_DIR_MAX; i++) {
+-		tcp->seen[i].td_end = seq.seen[i].td_end;
++		tcp->seen[i].td_end = sp2fp_td_end(tcp->seen[i].td_end,
++						   seq.seen[i].td_end);
+ 		tcp->seen[i].td_maxend = seq.seen[i].td_maxend;
+ 		tcp->seen[i].td_maxwin = seq.seen[i].td_maxwin;
+ 		tcp->seen[i].td_maxack = seq.seen[i].td_maxack;
+@@ -1348,6 +1367,10 @@
+ 		conn->local_tracks += 1;
+ 		spin_unlock_bh(lk);
+ 
++		/* SYN and FIN take one sequence number each */
++		sp2fp_local_track_seen(ip_ct_tcp_p, dir, seq + payload_len +
++				       tcph->syn + tcph->fin);
++
+ 		usfp_dbg_cntr_inc_bh(USFP_DBG_CNTR_TRACK_CONN_LOCAL);
+ 		return SP2FP_RC_NO_ERROR;
+ 	}

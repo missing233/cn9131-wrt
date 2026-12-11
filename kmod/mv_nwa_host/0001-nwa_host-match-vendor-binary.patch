@@ -1,0 +1,45 @@
+Subject: [PATCH] nwa_host: build the 22.0.0 OSS source as the shipped vendor binary
+
+The vendor mv_nwa_host.ko (SFOS 22.0.2) differs from the 22.0.0 OSS source in
+three places; change them to match the vendor binary:
+- state_set takes int: the Sophos pport patch passes 0..3 (2/3 = link
+  down/up hints). With bool the module does not build against the patched
+  pport header.
+- the wait for the previous reply to clear is 1000 ms, not 300 ms.
+- the status attribute uses snprintf(buf, PAGE_SIZE - 1, ...).
+
+--- a/module-host/mv_nwa_host.c
++++ b/module-host/mv_nwa_host.c
+@@ -59,7 +59,7 @@
+ 
+ static ssize_t nwa_pports_status_show(struct kobject *kobj, struct kobj_attribute *attr, char *buf)
+ {
+-	return sprintf(buf, "%d\n", nwa_pports_status);
++	return snprintf(buf, PAGE_SIZE - 1, "%d\n", nwa_pports_status);
+ }
+ 
+ static ssize_t nwa_stats_clear(struct kobject *kobj, struct kobj_attribute *attr,
+@@ -144,7 +144,7 @@
+ 	}
+ 
+ 	/* wait for finish previous reply from FW */
+-	err = nwa_wait_reg32(mailbox, NWA_CMD_RCV_CTL_REG, 0, 300);
++	err = nwa_wait_reg32(mailbox, NWA_CMD_RCV_CTL_REG, 0, 1000);
+ 	if (err) {
+ 		pr_err("finish reply from FW is timed out\n");
+ 		return err;
+@@ -575,12 +575,12 @@
+ 	return err;
+ }
+ 
+-static int nwa_port_state_set(u16 port_id, bool state)
++static int nwa_port_state_set(u16 port_id, int state)
+ {
+ 	struct nwa_msg_port_attr_cmd req = {
+ 		.attr = NWA_MSG_PORT_ATTR_STATE,
+ 		.port = port_id,
+-		.param = {.state = state ? 1 : 0}
++		.param = {.state = state}
+ 	};
+ 	struct nwa_msg_common_response resp;
+ 

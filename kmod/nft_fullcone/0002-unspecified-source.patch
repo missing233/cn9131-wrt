@@ -1,0 +1,14 @@
+nft_fullcone: a conntrack whose source is 0.0.0.0 is left alone, as nf_nat_masquerade_ipv4() does
+
+--- a/src/nf_nat_fullcone.c
++++ b/src/nf_nat_fullcone.c
+@@ -1314,6 +1314,9 @@ static unsigned int nf_nat_handle_postrouting(u8 nfproto, struct sk_buff *skb, u
+ 
+ 	} else {
+ 		if (nfproto == NFPROTO_IPV4) {
++			/* same as nf_nat_masquerade_ipv4(): a local packet before its source is chosen */
++			if (ct_tuple_origin->src.u3.ip == 0)
++				return NF_ACCEPT;
+ 			rt = skb_rtable(skb);
+ 			nh = rt_nexthop(rt, ip_hdr(skb)->daddr);
+ 			newsrc = inet_select_addr(out, nh, RT_SCOPE_UNIVERSE);

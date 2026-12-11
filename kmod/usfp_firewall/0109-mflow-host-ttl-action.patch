@@ -1,0 +1,89 @@
+usfp: carry the host TTL/hop limit action into microflows
+
+npu.ko ttlkeep records what iptables TTL / ip6tables HL targets did to a
+forwarded connection direction, and the hop limit of the IPv4-in-IPv6
+tunnel outer header. The populate helper of 0106 asks it under the same
+domain lock and stores the action word in usfp_mflow_entry_opr.rsvd (bits
+16-22), which the NPU applies instead of the plain decrement. Without
+npu.ko the word stays 0 (vendor behaviour).
+
+--- a/src/kernel/x86/sp2fp_conn.c
++++ b/src/kernel/x86/sp2fp_conn.c
+@@ -654,20 +654,23 @@
+ 	return get_conn_idx(g_connd, conn_fp_id);
+ }
+ 
+-/* The domain lock pins nfct until the optional lookup finishes. */
++/* The domain lock pins nfct until the optional npu.ko lookups finish. */
+ void
+-usfp_conn_mflow_dscp(struct mflow_info *info)
++usfp_conn_mflow_host(struct mflow_info *info, struct usfp_mflow_entry_opr *opr)
+ {
+-	int (*lookup)(const struct nf_conn *, unsigned int, u8 *);
++	int (*dscp)(const struct nf_conn *, unsigned int, u8 *);
++	int (*ttl)(const struct nf_conn *, unsigned int, u32 *);
+ 	struct conn_entry_data *conn;
+ 	spinlock_t *lk;
++	u32 action;
+ 	u8 value;
+ 	int found;
+ 
+ 	if (info->action.action == MF_ACT_AUX)
+ 		return;
+-	lookup = __symbol_get("npu_dscpkeep_lookup");
+-	if (!lookup)
++	dscp = __symbol_get("npu_dscpkeep_lookup");
++	ttl = __symbol_get("npu_ttlkeep_word");
++	if (!dscp && !ttl)
+ 		return;
+ 	conn = get_conn_entry(g_connd, info->action.conn_fp_id);
+ 	lk = get_conn_lock(g_connd, info->action.conn_fp_id);
+@@ -675,15 +678,23 @@
+ 		goto out;
+ 	spin_lock_bh(lk);
+ 	if (conn->nfct && conn->rev == info->action.conn_fp_rev_num) {
+-		found = lookup(conn->nfct, info->action.dir, &value);
++		found = dscp ? dscp(conn->nfct, info->action.dir, &value) : -1;
+ 		if (found >= 0) {
+ 			info->dscp.dscp_override_en = found;
+ 			info->dscp.dscp_override_val = value;
+ 		}
++		/* TTL/hop limit action word of the patched USFP worker (usfp-patches/ttl_set.S) */
++		if (ttl && ttl(conn->nfct, info->action.dir, &action) > 0) {
++			opr->rsvd = action;
++			opr->opr_bf.rsvd = action >> 16;
++		}
+ 	}
+ 	spin_unlock_bh(lk);
+ out:
+-	__symbol_put("npu_dscpkeep_lookup");
++	if (dscp)
++		__symbol_put("npu_dscpkeep_lookup");
++	if (ttl)
++		__symbol_put("npu_ttlkeep_word");
+ }
+ 
+ /* Figure out if we should suppress an mflow operation to avoid
+--- a/src/kernel/x86/sp2fp_conn.h
++++ b/src/kernel/x86/sp2fp_conn.h
+@@ -48,7 +48,8 @@
+  * Return: U32_MAX if ID is invalid, otherwise the connection index
+  */
+ uint32_t usfp_conn_fp_id_to_idx(uint32_t conn_fp_id);
+-void usfp_conn_mflow_dscp(struct mflow_info *info);
++struct usfp_mflow_entry_opr;
++void usfp_conn_mflow_host(struct mflow_info *info, struct usfp_mflow_entry_opr *opr);
+ 
+ /* check if we should suppress the mflow program based on connection state */
+ int
+--- a/src/kernel/x86/sp2fp_mflow.c
++++ b/src/kernel/x86/sp2fp_mflow.c
+@@ -81,7 +81,7 @@
+ 	req->mf_opr.sa_rev_num = mflow_info_p->action.sa_rev_num;
+ 
+ 	br_ctl = 0;
+-	usfp_conn_mflow_dscp(mflow_info_p);
++	usfp_conn_mflow_host(mflow_info_p, &req->mf_opr);
+ 	if (mflow_info_p->action.update_ttl)
+ 		br_ctl |= USFP_BRCTL_UPDATE_TTL_MASK;
+ 

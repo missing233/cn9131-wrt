@@ -1,0 +1,52 @@
+Subject: [PATCH] giu_nic: rate-limit the rx allocation failure messages
+
+A failed rx buffer allocation leaves refill_pending set and the napi poll
+runs again at once, printing "Can't refill BPool ... will retry" on every
+pass. On the serial console this can stall a CPU with interrupts off.
+Rate-limit the messages; the retry is unchanged.
+
+--- a/src/giu_nic.h
++++ b/src/giu_nic.h
+@@ -51,6 +51,8 @@
+ 	dev_info(adapter->dev, "agnic: " format, ## arg)
+ #define agnic_dev_warn(format, arg...) \
+ 	dev_warn(adapter->dev, "agnic: Warn: " format, ## arg)
++#define agnic_dev_warn_ratelimited(format, arg...) \
++	dev_warn_ratelimited(adapter->dev, "agnic: Warn: " format, ## arg)
+ #define agnic_dev_err(format, arg...) \
+ 	dev_err(adapter->dev, "agnic: Error: " format, ## arg)
+ 
+--- a/src/giu_nic.c
++++ b/src/giu_nic.c
+@@ -1754,7 +1754,7 @@
+ 		skb = build_skb(data, 0);
+ #endif
+ 		if (unlikely(!skb)) {
+-			agnic_dev_warn("Failed to alloc rx skb (%p@%d)!\n", skb, cons_idx);
++			agnic_dev_warn_ratelimited("Failed to alloc rx skb (%p@%d)!\n", skb, cons_idx);
+ desc_error:
+ 			ring->netdev->stats.rx_errors++;
+ 			count++;
+@@ -1764,9 +1764,8 @@
+ 			/* Refill buffer pool */
+ 			ret = agnic_bpool_refill_rx_buffs(adapter, bp_ring, bp_ring->bp_frag_sz, 1);
+ 			if (unlikely(ret))
+-				agnic_dev_warn("Can't refill BPool (build_skb), %d bytes, %d pending; will retry\n",
+-					       bp_ring->bp_frag_sz,
+-					       bp_ring->refill_pending);
++				agnic_dev_warn_ratelimited("Can't refill BPool (build_skb), %d bytes, %d pending; will retry\n",
++							   bp_ring->bp_frag_sz, bp_ring->refill_pending);
+ 			AGNIC_RING_PTR_INC(cons_idx, 1, ring->count);
+ 			continue;
+ 		}
+@@ -1828,8 +1827,8 @@
+ 	/* Refill buffer pool */
+ 	ret = agnic_bpool_refill_rx_buffs(adapter, bp_ring, bp_ring->bp_frag_sz, rx_pkts);
+ 	if (unlikely(ret))
+-		agnic_dev_warn("Can't refill BPool, %d bytes, %d pending; will retry\n",
+-			       bp_ring->bp_frag_sz, bp_ring->refill_pending);
++		agnic_dev_warn_ratelimited("Can't refill BPool, %d bytes, %d pending; will retry\n",
++					   bp_ring->bp_frag_sz, bp_ring->refill_pending);
+ 
+ 	return count;
+ }

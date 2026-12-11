@@ -1,0 +1,482 @@
+--- a/pport_dev.c
++++ b/pport_dev.c
+@@ -198,6 +198,13 @@
+ 	return NETDEV_TX_OK; /* pport driver handled the packet */
+ }
+ 
++/* requests sent synchronously go after the queued port up/down requests */
++static void pport_state_sync(struct pport_dev_priv *pport)
++{
++	flush_work(&pport->open_work);
++	flush_work(&pport->stop_work);
++}
++
+ static int pport_dev_change_mtu(struct net_device *dev, int new_mtu)
+ {
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
+@@ -217,6 +224,7 @@
+ 		return -ERANGE;
+ 	}
+ 
++	pport_state_sync(pport);
+ 	err = pport_hw_mtu_set(pport, pport->pport_id, new_mtu);
+ 	if (err)
+ 		return -EFAULT;
+@@ -297,7 +305,6 @@
+ 	struct net_device *real_dev = pport->real_dev;
+ 	u16 wq_delay = (PPORT_WQ_DELAY * HZ) / 1000;
+ 	int err;
+-	char mac_buff[ETH_ALEN];
+ 
+ 	if (!(real_dev->flags & IFF_UP) &&
+ 	    !(pport->flags & PPORT_FLAG_LOOSE_BINDING))
+@@ -323,26 +330,13 @@
+ 
+ 	ether_addr_copy(pport->real_dev_addr, real_dev->dev_addr);
+ 
+-	err = pport_hw_mtu_set(pport, pport->pport_id, dev->mtu);
+-	if (err)
+-		goto clear_allmulti;
+-#if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 17, 0)
+-	ether_addr_copy(mac_buff, dev->dev_addr);
+-#else
+-	memcpy(mac_buff, dev->dev_addr, ETH_ALEN);
+-#endif
+-	err = pport_hw_mac_set(pport, pport->pport_id, mac_buff);
+-	if (err)
+-		goto clear_allmulti;
+-	err = pport_hw_state_set(pport, pport->pport_id, 1);
+-	if (err)
+-		goto clear_allmulti;
+-	err = pport_promisc_set(dev, dev->flags & IFF_PROMISC);
+-	if (err)
+-		goto clear_allmulti;
+-	err = pport_allmulti_set(dev, dev->flags & IFF_ALLMULTI);
+-	if (err)
+-		goto clear_allmulti;
++	/* the NPU requests take up to hundreds of ms each; the caller (netifd) does not wait for them.
++	 * A pending open ahead of a queued stop would make queue_work() drop this one.
++	 */
++	flush_work(&pport->stop_work);
++	pport->open_mtu = dev->mtu;
++	memcpy(pport->open_addr, dev->dev_addr, ETH_ALEN);
++	queue_work(pport->pport_wq, &pport->open_work);
+ 
+ 	queue_delayed_work(pport->pport_wq, &pport->wq_task, wq_delay);
+ 	return 0;
+@@ -376,18 +370,51 @@
+ 	if (!ether_addr_equal(dev->dev_addr, real_dev->dev_addr))
+ 		dev_uc_del(real_dev, dev->dev_addr);
+ 
+-	//might_sleep();
+-	pport_hw_state_set(pport, pport->pport_id, 2);
+-	//msleep(5);
++	/* the NPU requests take up to hundreds of ms each; the caller (netifd) does not wait for them */
++	pport->stop_link_down = netif_carrier_ok(dev);
++	queue_work(pport->pport_wq, &pport->stop_work);
+ 
+-	err = pport_hw_state_set(pport, pport->pport_id, 0);
+-	if (err)
+-		return -EFAULT;
+-
+ 	netif_carrier_off(dev);
+ 	return err;
++}
++
++/* after an open: MTU and address as of the open, port up, then the receive filters */
++void pport_dev_open_work(struct work_struct *work)
++{
++	struct pport_dev_priv *pport = container_of(work, struct pport_dev_priv, open_work);
++	struct net_device *dev = pport->dev;
++	int err;
++
++	err = pport_hw_mtu_set(pport, pport->pport_id, pport->open_mtu);
++	if (!err)
++		err = pport_hw_mac_set(pport, pport->pport_id, pport->open_addr);
++	if (!err)
++		err = pport_hw_state_set(pport, pport->pport_id, 1);
++	if (!err)
++		err = pport_promisc_set(dev, dev->flags & IFF_PROMISC);
++	if (!err)
++		err = pport_allmulti_set(dev, dev->flags & IFF_ALLMULTI);
++	if (err)
++		netdev_err(dev, "port up request failed: %d\n", err);
++}
++
++/* after a stop: a link down notice when the carrier was still up, then the port down */
++void pport_dev_stop_work(struct work_struct *work)
++{
++	struct pport_dev_priv *pport = container_of(work, struct pport_dev_priv, stop_work);
++
++	if (pport->stop_link_down)
++		pport_hw_state_set(pport, pport->pport_id, 2);
++	if (pport_hw_state_set(pport, pport->pport_id, 0))
++		netdev_err(pport->dev, "port down request failed\n");
+ }
+ 
++static void pport_dev_uninit(struct net_device *dev)
++{
++	pport_state_sync(pport_dev_priv(dev));
++	flush_work(&pport_dev_priv(dev)->req_work);
++}
++
+ static int pport_dev_set_mac_address(struct net_device *dev, void *p)
+ {
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
+@@ -410,6 +437,7 @@
+ 	if (!ether_addr_equal(dev->dev_addr, real_dev->dev_addr))
+ 		dev_uc_del(real_dev, dev->dev_addr);
+ 
++	pport_state_sync(pport);
+ 	err = pport_hw_mac_set(pport, pport->pport_id, addr->sa_data);
+ 	if (err)
+ 		return -EFAULT;
+@@ -807,7 +835,8 @@
+ 	dev_uc_sync(pport_dev_priv(pport_dev)->real_dev, pport_dev);
+ 
+ 	if (!pport->sync_rx_mode_sched) {
+-		schedule_work(&pport->sync_rx_mode);
++		/* filter requests go after the port up of pport_dev_open_work() */
++		queue_work(pport->pport_wq, &pport->sync_rx_mode);
+ 		pport->sync_rx_mode_sched = true;
+ 	}
+ }
+@@ -1223,6 +1252,7 @@
+ 	if (features & NETIF_F_CSUM_MASK)
+ 		hw_feat |= PPORT_HW_F_CSUM_MASK;
+ 
++	pport_state_sync(pport);
+ 	ret = pport_hw_set_features(pport, pport->pport_id, hw_feat);
+ 	return ret;
+ }
+@@ -1260,16 +1290,13 @@
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
+ 	u8 tp_mdix_ctrl = cmd->base.eth_tp_mdix_ctrl;
+ 	unsigned long adv = 0;
+-	u32 speed = 0;
+-	u8 hw_autoneg;
+-	u8 hw_duplex;
++	u32 speed = cmd->base.speed;
+ 	int err;
+ 
+-	//might_sleep();
+-
+ 	/* set mdix only if supported */
+ 	if (tp_mdix_ctrl &&
+ 	    tp_mdix_ctrl != pport->ksettings.base.eth_tp_mdix_ctrl) {
++		pport_state_sync(pport);
+ 		err = pport_hw_eth_tp_mdix_set(pport, pport->pport_id,
+ 					       tp_mdix_ctrl);
+ 		if (err)
+@@ -1278,19 +1305,16 @@
+ 		pport->ksettings.base.eth_tp_mdix_ctrl = tp_mdix_ctrl;
+ 	}
+ 
+-	if (cmd->base.speed == SPEED_UNKNOWN) {
+-		/* Get initial speed
+-		 *
+-		 * this happens when ethtool set command is run
+-		 * before "ifconfig <iface> up" or link is down
+-		 */
+-		err = pport_hw_link_speed_get(pport, pport->pport_id, &speed);
+-		if (err)
+-			return -EOPNOTSUPP;
+-	} else {
+-		speed = cmd->base.speed;
+-	}
++	pport_set_link_modes(&adv, *cmd->link_modes.advertising);
++	adv &= *pport->ksettings.link_modes.supported;
++	adv |= ADVERTISED_Autoneg;
+ 
++	/* netifd writes the current settings back each time it applies device settings */
++	if (cmd->base.autoneg == AUTONEG_ENABLE &&
++	    pport->ksettings.base.autoneg == AUTONEG_ENABLE &&
++	    adv == *pport->ksettings.link_modes.advertising)
++		return 0;
++
+ 	/* Check autoneg off config */
+ 	if (cmd->base.autoneg == AUTONEG_DISABLE &&
+ 	    (!cmd->base.speed ||
+@@ -1302,54 +1326,100 @@
+ 	    cmd->base.autoneg == AUTONEG_ENABLE)
+ 		return -EOPNOTSUPP;
+ 
+-	if (speed > 100 && cmd->base.duplex == DUPLEX_HALF)
++	/* no speed given (port down or no link): half duplex is checked against the port's speed */
++	if (speed == SPEED_UNKNOWN && cmd->base.duplex == DUPLEX_HALF &&
++	    pport_hw_link_speed_get(pport, pport->pport_id, &speed))
+ 		return -EOPNOTSUPP;
+ 
+-	pport_set_link_modes(&adv, *cmd->link_modes.advertising);
++	if (speed != SPEED_UNKNOWN && speed > 100 && cmd->base.duplex == DUPLEX_HALF)
++		return -EOPNOTSUPP;
+ 
++	/* the NPU requests go to the ordered queue like open and stop; the cache holds the request */
++	spin_lock(&pport->req_lock);
++	pport->ks_req.autoneg = cmd->base.autoneg;
++	pport->ks_req.speed = speed;
++	pport->ks_req.duplex = cmd->base.duplex;
++	/* an advertising change still queued stays unless this one replaces it */
++	if (*cmd->link_modes.advertising && adv != *pport->ksettings.link_modes.advertising)
++		pport->ks_req.adv = adv;
++	pport->ks_dirty = true;
++	spin_unlock(&pport->req_lock);
++
++	pport->ksettings.base.autoneg = cmd->base.autoneg;
++	pport->ksettings.base.duplex = cmd->base.duplex;
++	if (speed != SPEED_UNKNOWN)
++		pport->ksettings.base.speed = speed;
++	if (*cmd->link_modes.advertising)
++		pport_set_link_modes(pport->ksettings.link_modes.advertising, adv);
++
++	queue_work(pport->pport_wq, &pport->req_work);
++	return 0;
++}
++
++static int pport_hw_apply_link_ksettings(struct pport_dev_priv *pport,
++					 const struct pport_ks_req *r)
++{
++	u32 speed = r->speed;
++	u8 hw_autoneg = r->autoneg;
++	u8 hw_duplex = r->duplex;
++	int err;
++
++	if (speed == SPEED_UNKNOWN) {
++		err = pport_hw_link_speed_get(pport, pport->pport_id, &speed);
++		if (err)
++			return err;
++	}
++
+ 	/* if the port also supports 2.5G then it's an NBaseT port */
+ 	if ((speed == 10000 || speed == 40000) &&
+ 	    !(ethtool_link_ksettings_test_link_mode(&(pport->ksettings), supported, 2500baseT_Full)) &&
+-	    cmd->base.autoneg == AUTONEG_ENABLE) {
++	    r->autoneg == AUTONEG_ENABLE) {
+ 		hw_autoneg = 0;
+ 		hw_duplex = DUPLEX_FULL;
+-	} else {
+-		hw_autoneg = cmd->base.autoneg;
+-		hw_duplex = cmd->base.duplex;
+ 	}
+ 
+ 	pport_hw_state_set(pport, pport->pport_id, 2);
+-	//msleep(5);
+ 
+ 	err = pport_hw_link_ksettings_set(pport, pport->pport_id, hw_autoneg,
+ 					  speed, hw_duplex);
+ 	if (err)
+-		return -EOPNOTSUPP;
++		return err;
+ 
+-	pport->ksettings.base.autoneg = cmd->base.autoneg;
+ 	pport->ksettings.base.speed = speed;
+-	pport->ksettings.base.duplex = cmd->base.duplex;
+ 	pport_get_supported_link_modes(pport);
+ 
+-	/* check if advertise changed */
+-	if (!adv)
+-		return 0;
++	if (r->adv)
++		err = pport_hw_link_advertising_set(pport, pport->pport_id, r->adv);
++	return err;
++}
+ 
+-	/* We make sure that we don't pass unsupported values in to the PHY */
+-	adv &= *pport->ksettings.link_modes.supported;
+-	adv |= ADVERTISED_Autoneg;
++/* latest link and pause settings requested through ethtool */
++void pport_dev_req_work(struct work_struct *work)
++{
++	struct pport_dev_priv *pport = container_of(work, struct pport_dev_priv, req_work);
++	struct ethtool_pauseparam pause;
++	struct pport_ks_req ks;
++	bool do_pause, do_ks;
+ 
+-	if (adv != *pport->ksettings.link_modes.advertising) {
+-		err = pport_hw_link_advertising_set(pport, pport->pport_id,
+-						    adv);
+-		if (err)
+-			return -EOPNOTSUPP;
++	spin_lock(&pport->req_lock);
++	pause = pport->pause_req;
++	ks = pport->ks_req;
++	pport->ks_req.adv = 0;
++	do_pause = pport->pause_dirty;
++	do_ks = pport->ks_dirty;
++	pport->pause_dirty = false;
++	pport->ks_dirty = false;
++	spin_unlock(&pport->req_lock);
+ 
+-		pport_set_link_modes(pport->ksettings.link_modes.advertising,
+-				     adv);
++	if (do_pause &&
++	    pport_hw_set_pauseparam(pport, pport->pport_id, &pause.autoneg,
++				    &pause.rx_pause, &pause.tx_pause))
++		netdev_err(pport->dev, "pause request failed\n");
++	if (do_ks && pport_hw_apply_link_ksettings(pport, &ks)) {
++		netdev_err(pport->dev, "link settings request failed\n");
++		/* the next request is compared with what the port has */
++		pport_set_adv_link_modes(pport);
+ 	}
+-
+-	return 0;
+ }
+ 
+ static int pport_ratelimit_link_ksettings(struct pport_dev_priv *pport,
+@@ -1366,8 +1436,9 @@
+ 			if (err)
+ 				return err;
+ 			pport_set_link_modes(cmd->link_modes.lp_advertising, lp_adv);
+-			bitmap_copy(pport->ksettings.link_modes.advertising,
+-				    (unsigned long *)cmd->link_modes.advertising,
++			/* report the local advertising; copying the caller's (zeroed) mask over it lost it */
++			bitmap_copy((unsigned long *)cmd->link_modes.advertising,
++				    pport->ksettings.link_modes.advertising,
+ 				    PPORT_LINK_MODE_MASK_NBITS);
+ 		}
+ 		return err;
+@@ -1505,29 +1576,47 @@
+ 
+ }
+ 
+-static int pport_set_pauseparam(struct net_device *dev,
++static void pport_get_pauseparam(struct net_device *dev,
+ 				  struct ethtool_pauseparam *pause)
+ {
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
+-	int ret;
++	bool set;
+ 
+-	ret = pport_hw_set_pauseparam(pport, pport->pport_id,
+-				      &pause->autoneg, &pause->rx_pause,
+-				      &pause->tx_pause);
+-	if (ret)
+-		return ret;
+-
+-	return 0;
++	/* after a set, the request: it may still be queued */
++	spin_lock(&pport->req_lock);
++	set = pport->pause_set;
++	if (set) {
++		pause->autoneg = pport->pause_req.autoneg;
++		pause->rx_pause = pport->pause_req.rx_pause;
++		pause->tx_pause = pport->pause_req.tx_pause;
++	}
++	spin_unlock(&pport->req_lock);
++	if (!set)
++		pport_hw_get_pauseparam(pport, pport->pport_id,
++					&pause->autoneg, &pause->rx_pause,
++					&pause->tx_pause);
+ }
+ 
+-static void pport_get_pauseparam(struct net_device *dev,
++static int pport_set_pauseparam(struct net_device *dev,
+ 				  struct ethtool_pauseparam *pause)
+ {
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
++	struct ethtool_pauseparam cur = {};
+ 
+-	pport_hw_get_pauseparam(pport, pport->pport_id,
+-				&pause->autoneg, &pause->rx_pause,
+-				&pause->tx_pause);
++	/* same as above: an unchanged request is not sent to the NPU */
++	pport_get_pauseparam(dev, &cur);
++	if (cur.autoneg == pause->autoneg && cur.rx_pause == pause->rx_pause &&
++	    cur.tx_pause == pause->tx_pause)
++		return 0;
++
++	spin_lock(&pport->req_lock);
++	pport->pause_req = *pause;
++	pport->pause_set = true;
++	pport->pause_dirty = true;
++	spin_unlock(&pport->req_lock);
++
++	queue_work(pport->pport_wq, &pport->req_work);
++	return 0;
+ }
+ 
+ static int pport_get_fecparam(struct net_device *dev,
+@@ -1544,6 +1633,7 @@
+ {
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
+ 
++	pport_state_sync(pport);
+ 	return pport_hw_set_fecparam(pport, pport->pport_id,
+ 				    &fec_algo->active_fec, &fec_algo->fec);
+ }
+@@ -1559,6 +1649,7 @@
+ 	case ETHTOOL_ID_INACTIVE:
+ 	case ETHTOOL_ID_ON:
+ 	case ETHTOOL_ID_OFF:
++		pport_state_sync(pport);
+ 		return pport_hw_set_phys_id(pport, pport->pport_id, state);
+ 	}
+ 
+@@ -1817,7 +1908,7 @@
+ static const struct net_device_ops pport_netdev_ops = {
+ 	.ndo_change_mtu		= pport_dev_change_mtu,
+ 	.ndo_init		= pport_dev_init,
+-	/*.ndo_uninit		= pport_dev_uninit, - deleted, not needed */
++	.ndo_uninit		= pport_dev_uninit,
+ 	.ndo_open		= pport_dev_open,
+ 	.ndo_stop		= pport_dev_stop,
+ 	.ndo_start_xmit         = pport_dev_hard_start_xmit,
+--- a/pport_main.c
++++ b/pport_main.c
+@@ -361,6 +361,10 @@
+ 
+ 	pport->pport_wq = pport_wq;
+ 	INIT_DELAYED_WORK(&pport->wq_task, pport_wq_dev_link_event);
++	INIT_WORK(&pport->open_work, pport_dev_open_work);
++	INIT_WORK(&pport->stop_work, pport_dev_stop_work);
++	INIT_WORK(&pport->req_work, pport_dev_req_work);
++	spin_lock_init(&pport->req_lock);
+ 
+ 	INIT_WORK(&pport->sync_rx_mode, pport_sync_rx_mode);
+ 	pport->sync_rx_mode_sched = false;
+--- a/pport.h
++++ b/pport.h
+@@ -256,6 +256,13 @@
+  *	@pport_wq: workqueue used by all pports
+  *	@wq_task: port workqueue link poll task
+  */
++struct pport_ks_req {
++	u64 adv;
++	u32 speed;
++	u8 autoneg;
++	u8 duplex;
++};
++
+ struct pport_dev_priv {
+ 	u16				pport_id;
+ 	u16				flags; /* PPORT_FLAG_LOOSE_BINDING */
+@@ -304,6 +311,19 @@
+ 	u32 sff_type;
+ 
+ 	struct ratelimit_state ratelimit;
++
++	struct work_struct open_work;	/* NPU requests of pport_dev_open() */
++	struct work_struct stop_work;	/* NPU requests of pport_dev_stop() */
++	struct work_struct req_work;	/* NPU requests of set_link_ksettings/set_pauseparam */
++	unsigned int open_mtu;
++	char open_addr[ETH_ALEN];
++	bool stop_link_down;
++	spinlock_t req_lock;		/* the requests below, written by ethtool, read by req_work */
++	struct pport_ks_req ks_req;
++	struct ethtool_pauseparam pause_req;
++	bool ks_dirty;
++	bool pause_dirty;
++	bool pause_set;
+ #ifdef PPORT_XFRM
+ 	const struct xfrmdev_ops *xfrm_ops;
+ 	void *xfrm_opaque;
+@@ -506,6 +526,9 @@
+ void vlan_ioctl_set(int (*hook)(struct net *, void __user *));
+ 
+ void pport_free_hw_addr_list(struct netdev_hw_addr_list *list);
++void pport_dev_open_work(struct work_struct *work);
++void pport_dev_req_work(struct work_struct *work);
++void pport_dev_stop_work(struct work_struct *work);
+ 
+ #ifdef PPORT_XFRM
+ void *pport_xfrm_get(struct net_device *netdev);

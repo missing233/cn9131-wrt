@@ -1,0 +1,49 @@
+pport: report the port itself as iflink, no link namespace.
+
+The GIU mux lives in a separate network namespace; report each port like a
+physical NIC instead of as an upper device of the mux.
+
+diff -ru pport-base/pport_dev.c pport-new/pport_dev.c
+--- a/pport_dev.c
++++ b/pport_dev.c
+@@ -1771,11 +1771,13 @@
+ }
+ #endif /* CONFIG_NET_POLL_CONTROLLER */
+ 
++/*
++ * A pport is reported like a physical NIC, not as an upper device of the GIU mux,
++ * which lives in another network namespace.
++ */
+ static int pport_dev_get_iflink(const struct net_device *dev)
+ {
+-	struct net_device *real_dev = pport_dev_priv(dev)->real_dev;
+-
+-	return real_dev->ifindex;
++	return dev->ifindex;
+ }
+ 
+ static u32 pport_ethtool_get_msglevel(struct net_device *dev)
+diff -ru pport-base/pport_netlink.c pport-new/pport_netlink.c
+--- a/pport_netlink.c
++++ b/pport_netlink.c
+@@ -127,12 +127,6 @@
+ 	return -EMSGSIZE;
+ }
+ 
+-static struct net *pport_get_link_net(const struct net_device *dev)
+-{
+-	struct net_device *real_dev = pport_dev_priv(dev)->real_dev;
+-
+-	return dev_net(real_dev);
+-}
+ 
+ struct rtnl_link_ops pport_link_ops __read_mostly = {
+ 	.kind		= "pport",
+@@ -146,7 +140,6 @@
+ 	.dellink	= unregister_pport_dev,
+ 	.get_size	= pport_get_size,
+ 	.fill_info	= pport_fill_info,
+-	.get_link_net	= pport_get_link_net,
+ };
+ 
+ int __init pport_netlink_init(void)

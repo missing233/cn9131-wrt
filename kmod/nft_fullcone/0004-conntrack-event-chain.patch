@@ -1,0 +1,27 @@
+nft_fullcone: conntrack event chain of this kernel
+
+With CONFIG_NF_CONNTRACK_CHAIN_EVENTS the module subscribes to destroy events
+through the kernel's notifier chain. This kernel keeps the single-notifier API
+(ctnetlink) unchanged and names the chain functions
+nf_conntrack_(un)register_chain_notifier.
+
+--- a/src/nft_ext_fullcone.c
++++ b/src/nft_ext_fullcone.c
+@@ -165,7 +165,7 @@ static int nft_fullcone_init(const struct nft_ctx *ctx, const struct nft_expr *e
+ 			nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
+ 		}
+ #else
+-		register_ct_notifier_ret = nf_conntrack_register_notifier(ctx->net, &ct_event_notifier);
++		register_ct_notifier_ret = nf_conntrack_register_chain_notifier(ctx->net, &ct_event_notifier);
+ #endif
+ 
+ 		if (register_ct_notifier_ret) {
+@@ -255,7 +255,7 @@ static void nft_fullcone_common_destory(const struct nft_ctx *ctx)
+ #if LINUX_VERSION_CODE >= KERNEL_VERSION(5, 15, 0) && !defined(CONFIG_NF_CONNTRACK_CHAIN_EVENTS)
+ 			nf_conntrack_unregister_notifier(ctx->net);
+ #else
+-			nf_conntrack_unregister_notifier(ctx->net, &ct_event_notifier);
++			nf_conntrack_unregister_chain_notifier(ctx->net, &ct_event_notifier);
+ #endif
+ 			ct_event_notifier_registered = 0;
+ 

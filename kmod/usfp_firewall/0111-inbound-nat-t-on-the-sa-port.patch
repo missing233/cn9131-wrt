@@ -1,0 +1,136 @@
+usfp_firewall: tell the NPU when an inbound NAT-T SA is on a port other than 4500
+
+The USFP inbound classifier looked an IPv4 UDP packet up in the SA table only
+on destination port 4500. The load-time USFP fix natt_port lets any port
+through to the lookup while the config word carries FP_FW_CFG_NATT_PORTS and
+takes a hit only on the SA's own nat_dport. This side keeps the bit: set
+before the first inbound NAT-T SA on another port is added, cleared after the
+last one is deleted. Without such an SA the NPU does the vendor's work per
+UDP packet and nothing more.
+
+The count and every config word are built under one lock, so a word sent by
+the offload, IPS or sequence-check switches always carries the current bit.
+A failed config RPC fails the SA add (software SA); the SA never sits on the
+NPU without the bit.
+
+--- a/src/kernel/x86/sp2fp_sa.c
++++ b/src/kernel/x86/sp2fp_sa.c
+@@ -225,6 +225,15 @@
+  * Kernel to Fastpath Security Association (SA) table APIs
+  */
+ 
++/* Inbound SAs counted by usfp_req_natt_port_sa(), by SA index. */
++static DECLARE_BITMAP(natt_port_sa, IPSEC_NUM_SAS);
++
++static void natt_port_sa_put(uint16_t sa_index)
++{
++	if (test_and_clear_bit(sa_index, natt_port_sa))
++		usfp_req_natt_port_sa(false);
++}
++
+ int
+ fw_fp_add_ingress_sa(uint16_t sa_index, uint16_t rev, uint32_t lif_index,
+ 			struct sa_negotiated_parms *host_sa)
+@@ -241,8 +250,18 @@
+ 		return ret;
+ 	}
+ 
++	if (host_sa->control.en_nat_t && host_sa->udp_dport != htons(4500)) {
++		ret = usfp_req_natt_port_sa(true);
++		if (ret != SP2FP_RC_NO_ERROR) {
++			pr_err("%s: NAT-T port config failed (%d)\n", __func__, ret);
++			return ret;
++		}
++		set_bit(sa_index, natt_port_sa);
++	}
++
+ 	ret = usfp_req_iface->sa_add(&req, sizeof(req));
+ 	if (ret != SP2FP_RC_NO_ERROR) {
++		natt_port_sa_put(sa_index);
+ 		if (ret == SP2FP_RC_QUEUE_FULL)
+ 			usfp_dbg_cntr_inc(USFP_DBG_CNTR_SA_DUP_SPI);
+ 		else if (ret == SP2FP_RC_OUT_OF_MEMORY)
+@@ -266,6 +285,7 @@
+ 	req.saidx = sa_index;
+ 
+ 	ret = usfp_req_iface->sa_del(&req, sizeof(req));
++	natt_port_sa_put(sa_index);
+ 	if (ret != SP2FP_RC_NO_ERROR) {
+ 		pr_err("%s: SA delete failed (%d)\n", __func__, ret);
+ 		return ret;
+--- a/src/kernel/x86/usfp_req_iface.h
++++ b/src/kernel/x86/usfp_req_iface.h
+@@ -10,6 +10,11 @@
+ 
+ extern struct usfp_req_iface *usfp_req_iface;
+ 
++/* Config word bit for the NPU classifier: look UDP to any port up in the SPI table, not
++ * only port 4500. Sent while an inbound NAT-T SA sits on another port. */
++#define FP_FW_CFG_NATT_PORTS 0x4000
++int usfp_req_natt_port_sa(bool add);
++
+ struct usfp_req_iface {
+ 	int (*platform_read)(void *req_rd, unsigned int req_rd_len);
+ 
+--- a/src/kernel/x86/usfp_req_rpc.c
++++ b/src/kernel/x86/usfp_req_rpc.c
+@@ -14,6 +14,7 @@
+ #include "sp2fp_rpc.h"
+ 
+ #include "usfp_req_iface.h"
++#include "usfp_main.h"
+ 
+ /*
+  * Globals
+@@ -133,10 +134,49 @@
+ 				    req_wr, req_wr_len, NULL, 0, NULL);
+ }
+ 
+-static int fw_cfg_params_set(void *req_wr, unsigned int req_wr_len)
++/* Inbound NAT-T SAs on a UDP port other than 4500. The lock keeps the count and the last
++ * config word sent in step: every sender builds the word under it. */
++static DEFINE_SPINLOCK(fw_cfg_lock);
++static unsigned int natt_port_sas;
++
++static int fw_cfg_send(uint32_t cfg)
+ {
++	if (natt_port_sas)
++		cfg |= FP_FW_CFG_NATT_PORTS;
+ 	return sp2fp_rpc_communicate(RPC_CMD_FW_CFG_PARAMS_SET, 0,
+-				    req_wr, req_wr_len, NULL, 0, NULL);
++				    &cfg, sizeof(cfg), NULL, 0, NULL);
++}
++
++static int fw_cfg_params_set(void *req_wr, unsigned int req_wr_len)
++{
++	unsigned long flags;
++	int ret;
++
++	spin_lock_irqsave(&fw_cfg_lock, flags);
++	ret = fw_cfg_send(*(uint32_t *)req_wr);
++	spin_unlock_irqrestore(&fw_cfg_lock, flags);
++	return ret;
++}
++
++/* Call with add before the SA is added and without after it is deleted: the NPU has the
++ * bit for as long as it has the SA. */
++int usfp_req_natt_port_sa(bool add)
++{
++	unsigned long flags;
++	int ret = SP2FP_RC_NO_ERROR;
++
++	spin_lock_irqsave(&fw_cfg_lock, flags);
++	if (add) {
++		if (!natt_port_sas++) {
++			ret = fw_cfg_send(fp_fw_cfg_params);
++			if (ret != SP2FP_RC_NO_ERROR)
++				natt_port_sas = 0;
++		}
++	} else if (!--natt_port_sas) {
++		fw_cfg_send(fp_fw_cfg_params);
++	}
++	spin_unlock_irqrestore(&fw_cfg_lock, flags);
++	return ret;
+ }
+ 
+ /* lif */

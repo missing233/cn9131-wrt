@@ -1,0 +1,6 @@
+# mv_pport (vendor pport netdev driver, SFOS 22.0.0 OSS + Sophos patches + project patches), built by kbuild.sh oss
+# in the expanded pport tree; MODULE_TOPDIR is that tree.
+ccflags-y += -I$(MODULE_TOPDIR)/include
+obj-m := mv_pport.o
+mv_pport-y := pport_core.o pport_main.o pport_dev.o pport_netlink.o
+mv_pport-$(CONFIG_PROC_FS) += pportproc.o

@@ -1,0 +1,32 @@
+Subject: [PATCH] pcinet: management device lines only in a verbose build
+
+"mvmgmt0: netdev registered, ifindex = N" and "mvmgmt0: driver init done" name the management
+link, a device kept in a private namespace. A release build logs failures only; -DXGS_VERBOSE
+keeps the lines. Host side only (kbuild.sh oss); the NPU module mv_pcinet_trgt is unchanged.
+
+--- a/src/pcinet.c
++++ b/src/pcinet.c
+@@ -1234,8 +1234,10 @@
+ 				netdev->name, ret);
+ 		goto open_fail;
+ 	} else {
++#ifdef XGS_VERBOSE
+ 		pcinet_dev_info("%s: netdev registered, ifindex = %d\n",
+ 				netdev->name, netdev->ifindex);
++#endif
+ 	}
+ 
+ 	return 0;
+--- a/src/pcinet_host.c
++++ b/src/pcinet_host.c
+@@ -81,8 +81,10 @@
+ 	/* save the netdev in armada_dev device struct */
+ 	armada_dev->pcinet_netdev = pcinet->priv->netdev;
+ 
++#ifdef XGS_VERBOSE
+ 	pcinet_dev_info("%s: driver init done\n",
+ 			pcinet->priv->netdev->name);
++#endif
+ 
+ 	return 0;
+ 

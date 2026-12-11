@@ -1,0 +1,61 @@
+usfp_firewall: no lines naming the NPU's own devices in a release build
+
+The GIU mux (mv-pcimux0) and the internal pports (pport_l0, pport_l0s0p0) live in a private
+namespace. A release build drops the load lines naming them; the PortN lines stay. A pport whose
+name still starts with "pport_" after the boot renames is internal. -DXGS_VERBOSE keeps every
+line.
+
+--- a/src/kernel/x86/usfp_ipsec.c
++++ b/src/kernel/x86/usfp_ipsec.c
+@@ -1414,6 +1414,18 @@
+ 	/* vlan_dev_fix_features keeps HW_ESP on a child only if the parent offers it here */
+ 	netdev->vlan_features |= NETIF_F_HW_ESP;
+ 
++#ifndef XGS_VERBOSE
++	/* "pport_..." (never renamed PortN): internal; no import beyond the vendor module's */
++	{
++		static const char own[] = "pport_";
++		unsigned int i = 0;
++
++		while (i < sizeof(own) - 1 && netdev->name[i] == own[i])
++			i++;
++		if (i == sizeof(own) - 1)
++			return 0;
++	}
++#endif
+ 	netdev_info(netdev,
+ 		"%s: IPsec offload configured for netdev\n",
+ 		__func__);
+--- a/src/kernel/x86/usfp_netdev_mv.c
++++ b/src/kernel/x86/usfp_netdev_mv.c
+@@ -499,7 +499,9 @@
+ 	if (is_pport_dev(netdev)) {
+ 		pr_info("%s: PPORT device offload capable\n", netdev->name);
+ 		pr_info("  pport_tag=0x%04x\n", pport_dev_pport_id(netdev));
++#ifdef XGS_VERBOSE
+ 		pr_info("  parent_dev=%s\n", pport_dev_real_dev(netdev)->name);
++#endif
+ 	} else if (is_vlan_dev(netdev)) {
+ 		pr_info("%s: VLAN device offload capable\n", netdev->name);
+ 		pr_info("  vid=%u\n", vlan_dev_vlan_id(netdev));
+@@ -922,7 +924,9 @@
+ 		goto err_free_port_speeds;
+ 	}
+ 
++#ifdef XGS_VERBOSE
+ 	netdev_info(state->emux_dev, "pport emux attached\n");
++#endif
+ 
+ 	cust_set_def_cookie(NULL);
+ 	cust_set_ops(&mrvl_ops);
+@@ -1093,8 +1097,10 @@
+ 		return ERR_PTR(-ENODEV);
+ 	}
+ 
++#ifdef XGS_VERBOSE
+ 	pr_info("%s: real_dev: %p, name %s", __func__, real_dev,
+ 		real_dev->name);
++#endif
+ 
+ 	rc = register_pport_device(real_dev, pport_id);
+ 	if (rc < 0) {

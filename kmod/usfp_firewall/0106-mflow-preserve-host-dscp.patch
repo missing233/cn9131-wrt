@@ -1,0 +1,76 @@
+usfp: preserve host DSCP rewrites when programming microflows
+
+Resolve conn_fp_id through the existing domain-locked connection table. Both
+FLOW_CREATE_FP directions and MFLOW_PROGRAM use the populate helper. The
+optional GPL symbol keeps the vendor behavior when npu.ko is absent or off.
+DSCP values are six-bit codepoints; ECN is not sampled.
+
+--- a/src/kernel/x86/sp2fp_conn.c
++++ b/src/kernel/x86/sp2fp_conn.c
+@@ -31,6 +31,7 @@
+  * SOFTWARE.
+  */
+ #include <linux/if_ether.h>
++#include <linux/module.h>
+ #include <linux/spinlock.h>
+ #include <linux/vmalloc.h>
+ 
+@@ -652,6 +653,38 @@
+ 	return get_conn_idx(g_connd, conn_fp_id);
+ }
+ 
++/* The domain lock pins nfct until the optional lookup finishes. */
++void
++usfp_conn_mflow_dscp(struct mflow_info *info)
++{
++	int (*lookup)(const struct nf_conn *, unsigned int, u8 *);
++	struct conn_entry_data *conn;
++	spinlock_t *lk;
++	u8 value;
++	int found;
++
++	if (info->action.action == MF_ACT_AUX)
++		return;
++	lookup = __symbol_get("npu_dscpkeep_lookup");
++	if (!lookup)
++		return;
++	conn = get_conn_entry(g_connd, info->action.conn_fp_id);
++	lk = get_conn_lock(g_connd, info->action.conn_fp_id);
++	if (!conn || !lk)
++		goto out;
++	spin_lock_bh(lk);
++	if (conn->nfct && conn->rev == info->action.conn_fp_rev_num) {
++		found = lookup(conn->nfct, info->action.dir, &value);
++		if (found >= 0) {
++			info->dscp.dscp_override_en = found;
++			info->dscp.dscp_override_val = value;
++		}
++	}
++	spin_unlock_bh(lk);
++out:
++	__symbol_put("npu_dscpkeep_lookup");
++}
++
+ /* Figure out if we should suppress an mflow operation to avoid
+  * duplicate programs, called from sp2fp_mflow.c
+  */
+--- a/src/kernel/x86/sp2fp_conn.h
++++ b/src/kernel/x86/sp2fp_conn.h
+@@ -48,6 +48,7 @@
+  * Return: U32_MAX if ID is invalid, otherwise the connection index
+  */
+ uint32_t usfp_conn_fp_id_to_idx(uint32_t conn_fp_id);
++void usfp_conn_mflow_dscp(struct mflow_info *info);
+ 
+ /* check if we should suppress the mflow program based on connection state */
+ int
+--- a/src/kernel/x86/sp2fp_mflow.c
++++ b/src/kernel/x86/sp2fp_mflow.c
+@@ -81,6 +81,7 @@
+ 	req->mf_opr.sa_rev_num = mflow_info_p->action.sa_rev_num;
+ 
+ 	br_ctl = 0;
++	usfp_conn_mflow_dscp(mflow_info_p);
+ 	if (mflow_info_p->action.update_ttl)
+ 		br_ctl |= USFP_BRCTL_UPDATE_TTL_MASK;
+ 

@@ -1,0 +1,3 @@
+# Appended to mv_giu_drv/Kbuild by kbuild.sh oss: same pcie_ep_armada tree, same flags.
+obj-m += mv_pcinet_drv.o
+mv_pcinet_drv-objs := src/pcinet.o src/pcinet_host.o

@@ -1,0 +1,51 @@
+pport: leave room for a stacked 802.1ad tag in the switch port MTU.
+
+The switch agent sets the 88E6193X jumbo mode from mtu + 22 (one tag), and in
+normal frame mode an 802.1ad tag counts as payload. Request mtu + VLAN_HLEN for
+switch ports, within max_mtu. NPU line ports are unchanged.
+
+--- a/pport_dev.c
++++ b/pport_dev.c
+@@ -9,6 +9,7 @@
+ #include <linux/netdevice.h>
+ #include <linux/net_tstamp.h>
+ #include <linux/etherdevice.h>
++#include <linux/if_vlan.h>
+ #include <linux/ethtool.h>
+ #include <linux/phy.h>
+ #include <net/xfrm.h>
+@@ -205,6 +206,14 @@
+ 	flush_work(&pport->stop_work);
+ }
+ 
++/* Switch ports are in normal frame mode: an 802.1ad tag is payload there and the switch
++ * frame limit counts one tag, so ask for room for a stacked one (within the NPU's max_mtu).
++ */
++static u32 pport_hw_mtu(const struct net_device *dev, u16 port_id, u32 mtu)
++{
++	return IS_REMOTE(port_id) ? min_t(u32, mtu + VLAN_HLEN, dev->max_mtu) : mtu;
++}
++
+ static int pport_dev_change_mtu(struct net_device *dev, int new_mtu)
+ {
+ 	struct pport_dev_priv *pport = pport_dev_priv(dev);
+@@ -225,7 +234,8 @@
+ 	}
+ 
+ 	pport_state_sync(pport);
+-	err = pport_hw_mtu_set(pport, pport->pport_id, new_mtu);
++	err = pport_hw_mtu_set(pport, pport->pport_id,
++			       pport_hw_mtu(dev, pport->pport_id, new_mtu));
+ 	if (err)
+ 		return -EFAULT;
+ 	dev->mtu = new_mtu;
+@@ -385,7 +395,8 @@
+ 	struct net_device *dev = pport->dev;
+ 	int err;
+ 
+-	err = pport_hw_mtu_set(pport, pport->pport_id, pport->open_mtu);
++	err = pport_hw_mtu_set(pport, pport->pport_id,
++			       pport_hw_mtu(dev, pport->pport_id, pport->open_mtu));
+ 	if (!err)
+ 		err = pport_hw_mac_set(pport, pport->pport_id, pport->open_addr);
+ 	if (!err)

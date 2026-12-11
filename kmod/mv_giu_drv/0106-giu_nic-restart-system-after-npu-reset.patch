@@ -1,0 +1,68 @@
+Subject: [PATCH] giu_nic: restart the system once an NPU reset has been detected
+
+An NPU that reset on its own does not renegotiate with the host and may not
+come back before a power cycle of the board, while the dead link floods the
+root port with corrected-error interrupts.
+
+When agnic_peer_reset() reports the reset and the system has been up for more
+than 300 s, queue one work item on system_unbound_wq. It logs the reason,
+arms emergency_restart() 30 s ahead, queues an emergency sync (exported by
+kernel patch 0025) and calls orderly_reboot().
+
+--- a/src/giu_nic.c
++++ b/src/giu_nic.c
+@@ -11,6 +11,10 @@
+ #include <linux/netdevice.h>
+ #include <linux/platform_device.h>
+ #include <linux/pci.h>
++#include <linux/reboot.h>
++#include <linux/timekeeping.h>
++#include <linux/fs.h>
++#include <linux/workqueue.h>
+ #include <linux/version.h>
+ #include <linux/skbuff.h>
+ #include <net/ip.h>
+@@ -207,6 +211,33 @@
+ }
+ 
+ /*
++ * An NPU that reset on its own cannot be recovered without a board power cycle: restart.
++ * Reached from timer and softirq context, hence an unbound work item (the timer's CPU may be
++ * busy with the PCIe error storm). The forced restart and the emergency sync are queued
++ * before the orderly reboot, which may not complete.
++ */
++#define AGNIC_RESET_REBOOT_MIN_UPTIME	300	/* s; earlier boots are left to npud */
++#define AGNIC_RESET_FORCE_RESTART_DELAY	(30 * HZ)
++
++static unsigned long agnic_reset_reboot_armed;
++
++static void agnic_reset_force_restart(struct work_struct *work)
++{
++	emergency_restart();
++}
++static DECLARE_DELAYED_WORK(agnic_reset_force_restart_work, agnic_reset_force_restart);
++
++static void agnic_reset_reboot(struct work_struct *work)
++{
++	pr_emerg("mv_giu_drv: NPU reset detected, restarting the system\n");
++	queue_delayed_work(system_unbound_wq, &agnic_reset_force_restart_work,
++			   AGNIC_RESET_FORCE_RESTART_DELAY);
++	emergency_sync();
++	orderly_reboot();
++}
++static DECLARE_WORK(agnic_reset_reboot_work, agnic_reset_reboot);
++
++/*
+  * idx was just read from the ring index array, which only the NPU writes and always below
+  * the ring size. While the NPU resets, that array reads all-ones (0xffff after the u16
+  * truncation) with the config status still intact; once its firmware is back the whole
+@@ -220,6 +251,9 @@
+ 		return false;
+ 	pr_err_once("mv_giu_drv: npu reset detected (ring index %u, cfg status 0x%08x), ring processing stopped\n",
+ 		    idx, st);
++	if (ktime_get_boottime_seconds() > AGNIC_RESET_REBOOT_MIN_UPTIME &&
++	    !test_and_set_bit(0, &agnic_reset_reboot_armed))
++		queue_work(system_unbound_wq, &agnic_reset_reboot_work);
+ 	return true;
+ }
+ 

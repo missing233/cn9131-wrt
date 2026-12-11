@@ -1,0 +1,7 @@
+# npu.ko: every project kernel subsystem in one module; sub_*.c include ../xgs_*/xgs_*.c. Link order
+# only; start order is npu_order[] in npu_core.c.
+obj-m += npu.o
+npu-y := npu_core.o npu_netns.o npu_sfos.o npu_prophandler.o npu_nft.o npu_swdev.o npu_brmst.o \
+	sub_leds.o sub_portleds.o sub_l2port.o sub_fwdct.o sub_ruleev.o sub_perpkt.o sub_dscpkeep.o sub_ttlkeep.o sub_brnf.o sub_brnh.o sub_l3dev.o \
+	sub_lifmode.o sub_hwdom.o sub_npuctl.o sub_sfpm.o sub_bondnh.o sub_nhkeep.o sub_l2fwd.o sub_vlif.o sub_devstats.o
+ccflags-y += -Werror

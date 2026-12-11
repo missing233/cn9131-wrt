@@ -1,0 +1,29 @@
+Subject: [PATCH] pcinet: link start and stop lines only in a verbose build
+
+Every start and stop of the management link (its move into the private
+namespace at boot included) logged "<dev>: started" / "<dev>: stopped".
+They are kept for a -DXGS_VERBOSE build; a release build logs pcinet
+failures only.
+
+--- a/src/pcinet.c
++++ b/src/pcinet.c
+@@ -619,7 +619,9 @@
+ 			pcinet_dev_info("%s: wait for peer timeout", netdev->name);
+ 	}
+ 
++#ifdef XGS_VERBOSE
+ 	pcinet_dev_info("%s: stopped", netdev->name);
++#endif
+ 
+ 	return 0;
+ }
+@@ -841,7 +843,9 @@
+ 
+ 	schedule_delayed_work(&priv->pcinet_link, HZ / 2);
+ 
++#ifdef XGS_VERBOSE
+ 	pcinet_dev_info("%s: started\n", netdev->name);
++#endif
+ 
+ 	priv->init_done = 1;
+ 

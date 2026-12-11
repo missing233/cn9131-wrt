@@ -1,0 +1,4 @@
+# Host-side mv_giu_drv; kbuild.sh oss appends mv_pcinet/Kbuild. mv_armada_drv / mv_pport stay vendor binaries.
+ccflags-y += -I$(src)/include -I$(src)/src -I$(PPORT_INC_DIR) -DCONFIG_PPORT
+obj-m += mv_giu_drv.o
+mv_giu_drv-objs := src/giu_nic.o src/giu_nic_ethtool.o src/giu_nic_mgmt.o src/giu_custom_mgmt.o src/giu_trace.o
