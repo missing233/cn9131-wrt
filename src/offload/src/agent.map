@@ -1,0 +1,19 @@
+/* agent.so is LD_PRELOADed into USFP: any exported symbol would shadow USFP's own lookups.
+ * xgsasic_* are the npucmdd entries; luaopen_* are maintenance entries for the NPU `lua`. */
+{
+ global:
+  pthread_create*;
+  xgsproto_*;
+  xgssfp_*;
+  xgsasic_cmd;
+  xgsasic_led;
+  xgsasic_ml2_info;
+  xgsasic_ml2_init;
+  xgsasic_stp_cut_batch;
+  luaopen_asic;
+  luaopen_asic_led;
+  luaopen_lag;
+  luaopen_qos;
+  luaopen_sfp;
+ local: *;
+};
