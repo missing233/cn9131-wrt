@@ -1,0 +1,6 @@
+This repository contains code under several licences. The licence of each
+part is listed in README.md ("Licences"); the full texts are in LICENSES/.
+Files that carry an SPDX-License-Identifier header are under that licence.
+
+Unless stated otherwise, files are licensed under GPL-2.0-only
+(LICENSES/GPL-2.0-only.txt).

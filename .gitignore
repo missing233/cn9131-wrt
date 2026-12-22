@@ -1,0 +1,6 @@
+/out/
+*.o
+*.ko
+*.ipk
+*.lmo
+__pycache__/
