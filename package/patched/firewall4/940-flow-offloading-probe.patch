@@ -1,0 +1,545 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 08:05:43 +0000
+Subject: [PATCH 6/6] fw4: drop software flow offloading the kernel cannot
+ provide
+
+With flow_offloading set on a kernel without flowtables the whole ruleset
+failed to load. Probe with nft -c like hardware offloading does and drop
+the option with a warning.
+---
+ root/usr/share/ucode/fw4.uc                   |   8 +
+ .../04_flow_offloading_unavailable            | 245 +++++++++++++++++
+ .../05_flow_offloading_available              | 252 ++++++++++++++++++
+ 3 files changed, 505 insertions(+)
+ create mode 100644 tests/01_configuration/04_flow_offloading_unavailable
+ create mode 100644 tests/01_configuration/05_flow_offloading_available
+
+diff --git a/root/usr/share/ucode/fw4.uc b/root/usr/share/ucode/fw4.uc
+index cf0effc..d1f03b1 100644
+--- a/root/usr/share/ucode/fw4.uc
++++ b/root/usr/share/ucode/fw4.uc
+@@ -569,6 +569,14 @@ return {
+ 						push(devices, device);
+ 
+ 			devices = sort(uniq(devices));
++
++			/* a flowtable the kernel cannot create fails the whole ruleset */
++			if (length(devices) && nft_check('add table inet fw4-test; add flowtable inet fw4-test ft { hook ingress priority 0; }; add chain inet fw4-test c { type filter hook forward priority 0; }; add rule inet fw4-test c flow add @ft')) {
++				this.warn('Flow offloading unavailable, ignoring option flow_offloading');
++				this.state.defaults.flow_offloading = false;
++
++				return [];
++			}
+ 		}
+ 
+ 		return devices;
+diff --git a/tests/01_configuration/04_flow_offloading_unavailable b/tests/01_configuration/04_flow_offloading_unavailable
+new file mode 100644
+index 0000000..e08793e
+--- /dev/null
++++ b/tests/01_configuration/04_flow_offloading_unavailable
+@@ -0,0 +1,245 @@
++Testing that software flow offloading is dropped with a warning when the
++kernel cannot create a flowtable, as a ruleset with a flowtable would then
++fail to load as a whole.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- Expect stderr --
++[!] Flow offloading unavailable, ignoring option flow_offloading
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "eth0" }
++	define lan_subnets = {  }
++
++	define wan_devices = { "eth1" }
++	define wan_subnets = {  }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "eth0" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "eth0" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "eth0" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "eth0" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_wan comment "!fw4: Accept lan to wan forwarding"
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "eth0" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "eth0" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth0_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth0.txt --
++eth0
++-- End --
++
++-- File fs/open~_sys_class_net_eth1.txt --
++eth1
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_flowtable_inet_fw4-test_ft_hook_ingress_priority_0_add_chain_inet_fw4-test_c_type_filter_hook_forward_priority_0_add_rule_inet_fw4-test_c_flow_add_ft_2_1_echo_.txt --
++Error: Could not process rule: No such file or directory
++add table inet fw4-test; add flowtable inet fw4-test ft { hook ingress priority 0; }; add chain inet fw4-test c { type filter hook forward priority 0; }; add rule inet fw4-test c flow add @ft
++                         ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++1
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{ "interface": "lan", "up": true, "l3_device": "eth0", "device": "eth0", "proto": "static", "data": {} },
++		{ "interface": "wan", "up": true, "l3_device": "eth1", "device": "eth1", "proto": "dhcp", "data": {} }
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{
++			"flow_offloading": "1"
++		}
++	],
++	"zone": [
++		{ "name": "lan", "network": "lan", "input": "ACCEPT", "output": "ACCEPT", "forward": "ACCEPT" },
++		{ "name": "wan", "network": "wan", "input": "DROP", "output": "ACCEPT", "forward": "DROP", "masq": "1" }
++	],
++	"forwarding": [
++		{ "src": "lan", "dest": "wan" }
++	]
++}
++-- End --
+diff --git a/tests/01_configuration/05_flow_offloading_available b/tests/01_configuration/05_flow_offloading_available
+new file mode 100644
+index 0000000..41b6062
+--- /dev/null
++++ b/tests/01_configuration/05_flow_offloading_available
+@@ -0,0 +1,252 @@
++Testing that software flow offloading the kernel supports renders as in the
++unpatched firewall4 (expected stdout rendered by firewall4 18fc0ead).
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- Expect stderr --
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Flowtable
++	#
++
++	flowtable ft {
++		hook ingress priority 0;
++		devices = { "eth0", "eth1" };
++		counter;
++	}
++
++
++	#
++	# Defines
++	#
++
++	define lan_devices = { "eth0" }
++	define lan_subnets = {  }
++
++	define wan_devices = { "eth1" }
++	define wan_subnets = {  }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "eth0" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		meta l4proto { tcp, udp } flow offload @ft;
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "eth0" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "eth0" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "eth0" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_wan comment "!fw4: Accept lan to wan forwarding"
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "eth0" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "eth0" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth0_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth0.txt --
++eth0
++-- End --
++
++-- File fs/open~_sys_class_net_eth1.txt --
++eth1
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_flowtable_inet_fw4-test_ft_hook_ingress_priority_0_add_chain_inet_fw4-test_c_type_filter_hook_forward_priority_0_add_rule_inet_fw4-test_c_flow_add_ft_2_1_echo_.txt --
++0
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{ "interface": "lan", "up": true, "l3_device": "eth0", "device": "eth0", "proto": "static", "data": {} },
++		{ "interface": "wan", "up": true, "l3_device": "eth1", "device": "eth1", "proto": "dhcp", "data": {} }
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{
++			"flow_offloading": "1"
++		}
++	],
++	"zone": [
++		{ "name": "lan", "network": "lan", "input": "ACCEPT", "output": "ACCEPT", "forward": "ACCEPT" },
++		{ "name": "wan", "network": "wan", "input": "DROP", "output": "ACCEPT", "forward": "DROP", "masq": "1" }
++	],
++	"forwarding": [
++		{ "src": "lan", "dest": "wan" }
++	]
++}
++-- End --

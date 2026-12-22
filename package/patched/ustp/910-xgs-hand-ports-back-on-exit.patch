@@ -1,0 +1,42 @@
+--- a/bridge_track.c
++++ b/bridge_track.c
+@@ -721,13 +721,24 @@
+ 	delete_br_byindex(index);
+ }
+ 
++/* Leave ports blocking, as br_init_port() does: the kernel re-enables a
++ * disabled port only on a link event, so kernel STP would never forward. */
+ int bridge_track_fini(void)
+ {
+-    INFO("Stopping all bridges");
+     bridge_t *br;
++    port_t *prt;
++
++    INFO("Stopping all bridges");
+     list_for_each_entry(br, &bridges, list)
+     {
+-        set_br_up(br, false);
++        if(!br->sysdeps.up)
++            continue;
++        list_for_each_entry(prt, &br->ports, br_list)
++        {
++            if(prt->rapidAgeingWhile)
++                MSTP_OUT_set_ageing_time(prt, br->Ageing_Time);
++            br_set_state(&rth_state, prt->sysdeps.if_index, BR_STATE_BLOCKING);
++        }
+     }
+     return 0;
+ }
+--- a/main.c
++++ b/main.c
+@@ -89,8 +89,9 @@
+ 	ustp_ubus_init();
+ 
+ 	uloop_run();
+-	bridge_track_fini();
++	/* stop the worker first: it must not change port states after the handover */
+ 	worker_cleanup();
++	bridge_track_fini();
+ 	ustp_ubus_exit();
+ 	uloop_done();
+ 

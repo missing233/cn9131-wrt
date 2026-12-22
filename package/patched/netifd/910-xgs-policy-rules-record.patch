@@ -1,0 +1,99 @@
+--- a/interface.h
++++ b/interface.h
+@@ -123,6 +123,13 @@
+ 	bool force_link;
+ 	bool dynamic;
+ 	bool policy_rules_set;
++	/* what the per-interface policy rules were installed with, so the
++	 * delete does not depend on the l3 device's current state */
++	bool policy_rules_v6;
++	unsigned int policy_rules_ifindex;
++	unsigned int policy_rules_ip4table;
++	unsigned int policy_rules_ip6table;
++	char policy_rules_ifname[IFNAMSIZ];
+ 	bool link_up_event;
+ 	bool renew;
+ 
+--- a/interface-ip.c
++++ b/interface-ip.c
+@@ -171,8 +171,8 @@
+ {
+ 	struct iprule rule = {
+ 		.flags = IPRULE_IN | IPRULE_LOOKUP | IPRULE_PRIORITY,
+-		.priority = IPRULE_PRIORITY_NW + iface->l3_dev.dev->ifindex,
+-		.lookup = (v6) ? iface->ip6table : iface->ip4table,
++		.priority = IPRULE_PRIORITY_NW + iface->policy_rules_ifindex,
++		.lookup = (v6) ? iface->policy_rules_ip6table : iface->policy_rules_ip4table,
+ 		.in_dev = "lo"
+ 	};
+ 
+@@ -184,6 +184,21 @@
+ 	return (add) ? system_add_iprule(&rule) : system_del_iprule(&rule);
+ }
+ 
++/* "iif <l3 dev> failed_policy" at IPRULE_PRIORITY_REJECT + ifindex, built from
++ * the recorded device name/ifindex so that the delete always matches the add */
++static int set_ip_failed_policy(bool add, struct interface *iface)
++{
++	struct iprule rule = {
++		.flags = IPRULE_PRIORITY | IPRULE_ACTION | IPRULE_IN | IPRULE_INET6,
++		.priority = IPRULE_PRIORITY_REJECT + iface->policy_rules_ifindex,
++	};
++
++	system_resolve_iprule_action("failed_policy", &rule.action);
++	strncpy(rule.in_dev, iface->policy_rules_ifname, sizeof(rule.in_dev) - 1);
++
++	return (add) ? system_add_iprule(&rule) : system_del_iprule(&rule);
++}
++
+ static bool
+ __find_ip_addr_target(struct interface_ip_settings *ip, union if_addr *a, bool v6)
+ {
+@@ -1756,16 +1771,38 @@
+ 			if (!strcmp(a->name, ip->iface->name))
+ 				interface_set_prefix_address(a, c, ip->iface, enabled);
+ 
+-	if (ip->iface->policy_rules_set != enabled &&
+-	    ip->iface->l3_dev.dev) {
+-		if (ip->iface->l3_dev.dev->settings.ipv6) {
+-			set_ip_lo_policy(enabled, true, ip->iface);
+-			set_ip_source_policy(enabled, true, IPRULE_PRIORITY_REJECT + ip->iface->l3_dev.dev->ifindex,
+-					     NULL, 0, 0, ip->iface, "failed_policy", true);
+-		}
+-		set_ip_lo_policy(enabled, false, ip->iface);
++	/*
++	 * Per-interface policy rules (iif lo lookup <table>, iif <dev> failed_policy):
++	 * delete exactly what was installed, not what the l3 device's current
++	 * state (ipv6 setting, ifindex, tables) would give.
++	 */
++	if (ip->iface->policy_rules_set != enabled) {
++		struct interface *iface = ip->iface;
+ 
+-		ip->iface->policy_rules_set = enabled;
++		if (enabled && iface->l3_dev.dev) {
++			struct device *l3 = iface->l3_dev.dev;
++
++			iface->policy_rules_ifindex = l3->ifindex;
++			iface->policy_rules_ip4table = iface->ip4table;
++			iface->policy_rules_ip6table = iface->ip6table;
++			memset(iface->policy_rules_ifname, 0, sizeof(iface->policy_rules_ifname));
++			strncpy(iface->policy_rules_ifname, l3->ifname, sizeof(iface->policy_rules_ifname) - 1);
++			iface->policy_rules_v6 = !!l3->settings.ipv6;
++			if (iface->policy_rules_v6) {
++				set_ip_lo_policy(true, true, iface);
++				set_ip_failed_policy(true, iface);
++			}
++			set_ip_lo_policy(true, false, iface);
++			iface->policy_rules_set = true;
++		} else if (!enabled) {
++			if (iface->policy_rules_v6) {
++				set_ip_lo_policy(false, true, iface);
++				set_ip_failed_policy(false, iface);
++			}
++			set_ip_lo_policy(false, false, iface);
++			iface->policy_rules_v6 = false;
++			iface->policy_rules_set = false;
++		}
+ 	}
+ }
+ 

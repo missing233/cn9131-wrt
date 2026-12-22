@@ -1,0 +1,163 @@
+From 0fa7fbc386469ee0306b723283adb372ea3c0c45 Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Fri, 24 Jul 2026 12:04:03 +0200
+Subject: [PATCH 30/34] client: parse and discard chunked trailer sections, use
+ enum chunked_state
+
+client_poll_post_data() treated the terminal zero-length chunk as the
+end of the request body, without reading the optional trailer section
+RFC 9112 7.1.3 permits between the terminal chunk and the final CRLF.
+Any trailer bytes a client sent were left unconsumed in the buffer;
+once the connection was reset to CLIENT_STATE_INIT for keep-alive
+reuse, those bytes were fed to client_init_cb() as if they were the
+start of the next request. A well-formed trailer field line fails the
+method/path/version split there and 400s the connection; a line
+crafted to look like a request line would instead be parsed as a
+genuine pipelined request, the same smuggling shape as the framing
+bugs already closed in this file.
+
+Add a trailer-draining sub-state that consumes trailer field lines one
+at a time, discarding each (uhttpd exposes no trailer fields to
+handlers), until the blank line ends the section, bounded by the same
+UH_LIMIT_HEADER_COUNT/UH_LIMIT_HEADER_BYTES limits already applied to
+regular headers. If a client blows through those limits mid-trailer,
+the remaining framing is unknown, so the connection is closed instead
+of reused, mirroring the existing invalid-chunk-length handling in
+this function. The common case (no trailer, just the closing CRLF)
+was already handled correctly by client_init_cb()'s existing leading
+blank-line tolerance, confirmed by testing against a body-draining CGI
+endpoint before and after this change.
+
+Also replace the ad hoc 0/1/2(/3) values of http_request.transfer_chunked
+with a proper enum chunked_state (CHUNKED_OFF/FIRST/NEXT/TRAILER),
+matching the existing enum client_state convention on the same struct
+instead of bare magic numbers.
+
+Signed-off-by: Jo-Philipp Wich <jo@mein.io>
+---
+ client.c | 52 +++++++++++++++++++++++++++++++++++++++++++---------
+ uhttpd.h |  9 ++++++++-
+ 2 files changed, 51 insertions(+), 10 deletions(-)
+
+diff --git a/client.c b/client.c
+index 134efea..a735b2b 100644
+--- a/client.c
++++ b/client.c
+@@ -496,7 +496,7 @@ static void client_parse_header(struct client *cl, char *data, size_t line_len)
+ 		 * ignoring it, otherwise the body framing would be unknown and
+ 		 * the unread body could be parsed as the next request. */
+ 		if (!strcasecmp(val, "chunked")) {
+-			r->transfer_chunked = true;
++			r->transfer_chunked = CHUNKED_FIRST;
+ 		} else {
+ 			uh_header_error(cl, 501, "Not Implemented");
+ 			return;
+@@ -580,7 +580,38 @@ void client_poll_post_data(struct client *cl)
+ 		if (!r->transfer_chunked)
+ 			break;
+ 
+-		if (r->transfer_chunked > 1) {
++		if (r->transfer_chunked == CHUNKED_TRAILER) {
++			char *tsep = strstr(buf, "\r\n");
++
++			if (!tsep)
++				break;
++
++			if (tsep == buf) {
++				/* blank line: end of the (possibly empty) trailer
++				 * section, request framing is now complete */
++				ustream_consume(cl->us, 2);
++				r->transfer_chunked = CHUNKED_OFF;
++				break;
++			}
++
++			r->header_count++;
++			r->header_bytes += tsep + 2 - buf;
++			ustream_consume(cl->us, tsep + 2 - buf);
++
++			if (r->header_count > UH_LIMIT_HEADER_COUNT ||
++			    r->header_bytes > UH_LIMIT_HEADER_BYTES) {
++				/* Too much trailer data; the framing beyond this
++				 * point is unknown, so the connection cannot be
++				 * safely reused for a subsequent request. */
++				r->transfer_chunked = CHUNKED_OFF;
++				r->connection_close = true;
++				break;
++			}
++
++			continue;
++		}
++
++		if (r->transfer_chunked == CHUNKED_NEXT) {
+ 			if (len < 2)
+ 				break;
+ 
+@@ -590,7 +621,7 @@ void client_poll_post_data(struct client *cl)
+ 			 * silently resyncing on unrelated bytes */
+ 			if (buf[0] != '\r' || buf[1] != '\n') {
+ 				r->content_length = 0;
+-				r->transfer_chunked = 0;
++				r->transfer_chunked = CHUNKED_OFF;
+ 				r->connection_close = true;
+ 				break;
+ 			}
+@@ -610,7 +641,7 @@ void client_poll_post_data(struct client *cl)
+ 		if (chunk_len < 0) {
+ 			ustream_consume(cl->us, sep + 2 - buf);
+ 			r->content_length = 0;
+-			r->transfer_chunked = 0;
++			r->transfer_chunked = CHUNKED_OFF;
+ 			/* The remaining buffered body is left unconsumed and its
+ 			 * framing is now unknown. Close the connection so the
+ 			 * leftover bytes are not reparsed as the next request
+@@ -619,15 +650,18 @@ void client_poll_post_data(struct client *cl)
+ 			break;
+ 		}
+ 
+-		if (r->transfer_chunked < 2)
+-			r->transfer_chunked++;
++		if (r->transfer_chunked == CHUNKED_FIRST)
++			r->transfer_chunked = CHUNKED_NEXT;
+ 		ustream_consume(cl->us, sep + 2 - buf);
+ 		r->content_length = (int)chunk_len;
+ 
+-		/* empty chunk == eof */
++		/* empty chunk == eof, but RFC 9112 7.1.3 still permits an
++		 * optional trailer section before the request is fully
++		 * framed; drain it instead of leaving it for the next
++		 * read_cbs state to misparse as a new request. */
+ 		if (!r->content_length) {
+-			r->transfer_chunked = false;
+-			break;
++			r->transfer_chunked = CHUNKED_TRAILER;
++			continue;
+ 		}
+ 	}
+ 
+diff --git a/uhttpd.h b/uhttpd.h
+index 808bc18..26876b6 100644
+--- a/uhttpd.h
++++ b/uhttpd.h
+@@ -143,6 +143,13 @@ enum http_user_agent {
+ 	UH_UA_MSIE_NEW,
+ };
+ 
++enum chunked_state {
++	CHUNKED_OFF,		/* not a chunked request */
++	CHUNKED_FIRST,		/* awaiting the first chunk-size line */
++	CHUNKED_NEXT,		/* awaiting a CRLF-prefixed chunk-size line for a subsequent chunk */
++	CHUNKED_TRAILER,	/* draining the optional trailer section after the terminal chunk */
++};
++
+ struct http_request {
+ 	enum http_method method;
+ 	enum http_version version;
+@@ -152,7 +159,7 @@ struct http_request {
+ 	bool expect_cont;
+ 	bool connection_close;
+ 	bool disable_chunked;
+-	uint8_t transfer_chunked;
++	enum chunked_state transfer_chunked;
+ 	const struct auth_realm *realm;
+ 	size_t header_count;
+ 	size_t header_bytes;

@@ -1,0 +1,469 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 08:02:51 +0000
+Subject: [PATCH 4/6] fw4: restart in a single transaction
+
+restart deleted the table and loaded the new ruleset in a second nft run:
+connections created in between got no NAT binding and kept leaking the
+private source. Delete and recreate the table in the one transaction that
+loads the new ruleset instead. stop and flush are unchanged.
+---
+ root/sbin/fw4                                 |  13 +-
+ root/usr/share/firewall4/main.uc              |  11 +-
+ root/usr/share/firewall4/templates/ruleset.uc |   6 +-
+ tests/01_configuration/03_restart             | 354 ++++++++++++++++++
+ 4 files changed, 375 insertions(+), 9 deletions(-)
+ create mode 100644 tests/01_configuration/03_restart
+
+diff --git a/root/sbin/fw4 b/root/sbin/fw4
+index c3e95c2..81cfb4f 100755
+--- a/root/sbin/fw4
++++ b/root/sbin/fw4
+@@ -17,6 +17,8 @@ die() {
+ }
+ 
+ start() {
++	local action=start
++
+ 	{
+ 		flock -x 1000
+ 
+@@ -30,9 +32,14 @@ start() {
+ 				# Delete state to force reloading ubus state
+ 				rm -f $STATE
+ 			;;
++			restart)
++				# Replace the table in one transaction: no window without NAT rules
++				rm -f $STATE
++				action=restart
++			;;
+ 		esac
+ 
+-		ACTION=start \
++		ACTION=$action \
+ 			utpl -S $MAIN | nft $VERBOSE -f $STDIN
+ 
+ 		ACTION=includes \
+@@ -108,9 +115,7 @@ case "$1" in
+ 		flush
+ 	;;
+ 	restart)
+-		QUIET=1 print | nft ${VERBOSE} -c -f $STDIN || die "The rendered ruleset contains errors, not doing firewall restart."
+-		stop || rm -f $STATE
+-		start
++		start restart
+ 	;;
+ 	check)
+ 		if [ -n "$QUIET" ]; then
+diff --git a/root/usr/share/firewall4/main.uc b/root/usr/share/firewall4/main.uc
+index 36df85f..e57ca76 100644
+--- a/root/usr/share/firewall4/main.uc
++++ b/root/usr/share/firewall4/main.uc
+@@ -52,10 +52,10 @@ function reload_sets() {
+ 	}
+ }
+ 
+-function render_ruleset(use_statefile) {
++function render_ruleset(use_statefile, restart) {
+ 	fw4.load(use_statefile);
+ 
+-	include("templates/ruleset.uc", { fw4, type, exists, length, include });
++	include("templates/ruleset.uc", { fw4, type, exists, length, include, restart });
+ }
+ 
+ function lookup_network(net) {
+@@ -137,10 +137,13 @@ function run_includes() {
+ 
+ switch (getenv("ACTION")) {
+ case "start":
+-	return render_ruleset(true);
++	return render_ruleset(true, false);
++
++case "restart":
++	return render_ruleset(true, true);
+ 
+ case "print":
+-	return render_ruleset(false);
++	return render_ruleset(false, false);
+ 
+ case "reload-sets":
+ 	return reload_sets();
+diff --git a/root/usr/share/firewall4/templates/ruleset.uc b/root/usr/share/firewall4/templates/ruleset.uc
+index ff74995..ac9d4ca 100644
+--- a/root/usr/share/firewall4/templates/ruleset.uc
++++ b/root/usr/share/firewall4/templates/ruleset.uc
+@@ -6,9 +6,13 @@
+ -%}
+ 
+ table inet fw4
++{% if (restart): %}
++delete table inet fw4
++{% else %}
+ flush table inet fw4
+-{% if (fw4.check_flowtable()): %}
++{%  if (fw4.check_flowtable()): %}
+ delete flowtable inet fw4 ft
++{%  endif %}
+ {% endif %}
+ {% fw4.includes('ruleset-prepend') %}
+ 
+diff --git a/tests/01_configuration/03_restart b/tests/01_configuration/03_restart
+new file mode 100644
+index 0000000..2d89527
+--- /dev/null
++++ b/tests/01_configuration/03_restart
+@@ -0,0 +1,354 @@
++Testing that a restart renders a ruleset which deletes and recreates the
++fw4 table in the same transaction, so there is no moment without rules,
++while start and reload keep flushing the table and deleting a present
++flowtable.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'start';
++			}
++		}
++	})
++%}
++-- End --
++
++-- Expect stderr --
++[34;1m[!] No stdout fixture defined for fs.open() path /var/run/fw4.state.[0m
++[34;1m[!] Provide a mock output through the following text file:
++    fs/open~_var_run_fw4_state.txt
++    [0m
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++delete flowtable inet fw4 ft
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define wan_devices = { "eth1" }
++	define wan_subnets = {  }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_wan {
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'restart';
++			}
++		}
++	})
++%}
++-- End --
++
++-- Expect stderr --
++[34;1m[!] No stdout fixture defined for fs.open() path /var/run/fw4.state.[0m
++[34;1m[!] Provide a mock output through the following text file:
++    fs/open~_var_run_fw4_state.txt
++    [0m
++-- End --
++
++-- Expect stdout --
++table inet fw4
++delete table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define wan_devices = { "eth1" }
++	define wan_subnets = {  }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_wan {
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_--terse_--json_list_flowtables_inet.txt --
++{"nftables": [{"metainfo": {"version": "1.1.1", "release_name": "Commodore Bullmoose #2", "json_schema_version": 1}}, {"flowtable": {"family": "inet", "name": "ft", "table": "fw4", "handle": 2, "hook": "ingress", "prio": 0, "dev": "eth1"}}]}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"zone": [
++		{
++			"name": "wan",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth1",
++			"masq": "1"
++		}
++	]
++}
++-- End --

@@ -1,0 +1,1404 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 08:00:25 +0000
+Subject: [PATCH 1/6] fw4: full cone NAT per zone
+
+defaults.fullcone (default 0) enables full cone NAT, zone.fullcone
+(default 1) opts a zone out. IPv4 masquerading of an enabled zone uses the
+fullcone statement over the same masq_src/masq_dest expansion. Inbound
+fullcone rules go to the end of the main dstnat chain, after the
+chain-append includes, so port forwards and miniupnpd's mappings match
+first; they match the zone like its dstnat jump plus each positive IPv4
+masq_dest as source. When nft -c rejects the statement, masquerade is
+used, a warning is printed and the reason ("nft" or "kernel") is kept as
+defaults.fullcone_missing in the state file.
+---
+ root/usr/share/firewall4/templates/ruleset.uc |  11 +
+ .../firewall4/templates/zone-fullcone.uc      |   5 +
+ .../share/firewall4/templates/zone-masq.uc    |   4 +-
+ root/usr/share/ucode/fw4.uc                   |  49 ++-
+ tests/02_zones/09_fullcone                    | 399 ++++++++++++++++++
+ tests/02_zones/10_fullcone_unavailable_nft    | 213 ++++++++++
+ tests/02_zones/11_fullcone_unavailable_kernel | 213 ++++++++++
+ tests/02_zones/12_fullcone_disabled           | 378 +++++++++++++++++
+ 8 files changed, 1268 insertions(+), 4 deletions(-)
+ create mode 100644 root/usr/share/firewall4/templates/zone-fullcone.uc
+ create mode 100644 tests/02_zones/09_fullcone
+ create mode 100644 tests/02_zones/10_fullcone_unavailable_nft
+ create mode 100644 tests/02_zones/11_fullcone_unavailable_kernel
+ create mode 100644 tests/02_zones/12_fullcone_disabled
+
+diff --git a/root/usr/share/firewall4/templates/ruleset.uc b/root/usr/share/firewall4/templates/ruleset.uc
+index 2bec4d9..ff74995 100644
+--- a/root/usr/share/firewall4/templates/ruleset.uc
++++ b/root/usr/share/firewall4/templates/ruleset.uc
+@@ -302,6 +302,17 @@ table inet fw4 {
+ {%  endif %}
+ {% endfor %}
+ {% fw4.includes('chain-append', 'dstnat') %}
++{% for (let zone in fw4.zones()): %}
++{%  if (zone.masq && zone.fullcone): %}
++{%   for (let rule in zone.match_rules): %}
++{%    if (rule.family != 6): %}
++{%     for (let src in (length(zone.fullcone_sources) ? zone.fullcone_sources : [ null ])): %}
++		{%+ include("zone-fullcone.uc", { fw4, zone, rule, src }) %}
++{%     endfor %}
++{%    endif %}
++{%   endfor %}
++{%  endif %}
++{% endfor %}
+ 	}
+ 
+ 	chain srcnat {
+diff --git a/root/usr/share/firewall4/templates/zone-fullcone.uc b/root/usr/share/firewall4/templates/zone-fullcone.uc
+new file mode 100644
+index 0000000..d5ca978
+--- /dev/null
++++ b/root/usr/share/firewall4/templates/zone-fullcone.uc
+@@ -0,0 +1,5 @@
++meta nfproto ipv4 {%+ include("zone-match.uc", { egress: false, rule }) -%}
++{%+ if (src?.bits == -1): -%}
++	ip saddr & {{ src.mask }} == {{ src.addr }} {%+ elif (src): -%}
++	ip saddr {{ fw4.cidr(src) }} {%+ endif -%}
++fullcone comment "!fw4: FullCone NAT IPv4 {{ zone.name }} inbound traffic"
+diff --git a/root/usr/share/firewall4/templates/zone-masq.uc b/root/usr/share/firewall4/templates/zone-masq.uc
+index c3e66d8..c0390b5 100644
+--- a/root/usr/share/firewall4/templates/zone-masq.uc
++++ b/root/usr/share/firewall4/templates/zone-masq.uc
+@@ -10,4 +10,6 @@ meta nfproto {{ fw4.nfproto(family) }} {%+ if (saddrs && saddrs[0]): -%}
+ 	{{ fw4.ipproto(family) }} daddr != {{ fw4.set(map(daddrs[1], fw4.cidr)) }} {%+ endif -%}
+ {%+ for (let a in (daddrs ? daddrs[2] : [])): -%}
+ 	{{ fw4.ipproto(family) }} daddr & {{ a.mask }} {{ a.invert ? '!=' : '==' }} {{ a.addr }} {%+ endfor -%}
+-masquerade comment "!fw4: Masquerade {{ fw4.nfproto(family, true) }} {{ zone.name }} traffic"
++{{
++	(family == 4 && zone.fullcone) ? 'fullcone comment "!fw4: FullCone NAT' : 'masquerade comment "!fw4: Masquerade'
++}} {{ fw4.nfproto(family, true) }} {{ zone.name }} traffic"
+diff --git a/root/usr/share/ucode/fw4.uc b/root/usr/share/ucode/fw4.uc
+index 2d77146..4026faa 100644
+--- a/root/usr/share/ucode/fw4.uc
++++ b/root/usr/share/ucode/fw4.uc
+@@ -489,6 +489,23 @@ function nft_try_hw_offload(devices) {
+ 	return (rc == 0);
+ }
+ 
++/* Returns null if nft accepts the commands, else "kernel" when the kernel
++ * refused them and "nft" when nft itself could not parse or encode them. */
++function nft_check(cmds) {
++	let nft = fs.popen(`/usr/sbin/nft -c '${cmds}' 2>&1; echo $?`, "r"),
++	    out = "";
++
++	if (nft) {
++		out = nft.read("all");
++		nft.close();
++	}
++
++	if (match(out, /(^|\n)0\n$/))
++		return null;
++
++	return match(out, /Could not process/) ? "kernel" : "nft";
++}
++
+ 
+ return {
+ 	read_kernel_version: function() {
+@@ -832,7 +849,10 @@ return {
+ 					ipsets: this.state.ipsets,
+ 					networks: this.state.networks,
+ 					ubus_rules: this.state.ubus_rules,
+-					includes: this.state.includes
++					includes: this.state.includes,
++					...(this.state.defaults.fullcone_missing ? {
++						defaults: { fullcone_missing: this.state.defaults.fullcone_missing }
++					} : {})
+ 				});
+ 
+ 				fd.close();
+@@ -1972,7 +1992,9 @@ return {
+ 			flow_offloading: [ "bool", "0" ],
+ 			flow_offloading_hw: [ "bool", "0" ],
+ 
+-			auto_includes: [ "bool", "1" ]
++			auto_includes: [ "bool", "1" ],
++
++			fullcone: [ "bool", "0" ]
+ 		});
+ 
+ 		if (defs.synflood_protect === null)
+@@ -1980,6 +2002,16 @@ return {
+ 
+ 		delete defs.syn_flood;
+ 
++		if (defs.fullcone) {
++			let why = nft_check('add table inet fw4-test; add chain inet fw4-test c { type nat hook postrouting priority 100; }; add rule inet fw4-test c meta nfproto ipv4 fullcone');
++
++			if (why) {
++				this.warn_section(data, `option 'fullcone' requires the unavailable nft fullcone expression (${why}), using masquerade`);
++				defs.fullcone = false;
++				defs.fullcone_missing = why;
++			}
++		}
++
+ 		this.state.defaults = defs;
+ 	},
+ 
+@@ -2018,7 +2050,9 @@ return {
+ 			auto_helper: [ "bool", "1" ],
+ 			helper: [ "cthelper", null, PARSE_LIST ],
+ 
+-			counter: [ "bool", "1" ]
++			counter: [ "bool", "1" ],
++
++			fullcone: [ "bool", "1" ]
+ 		});
+ 
+ 		if (zone === false) {
+@@ -2044,6 +2078,9 @@ return {
+ 		if (this.state.defaults?.auto_helper === false)
+ 			zone.auto_helper = false;
+ 
++		if (!this.state.defaults?.fullcone)
++			zone.fullcone = false;
++
+ 		let match_devices = [];
+ 		let related_physdevs = [];
+ 		let related_subnets = [];
+@@ -2208,6 +2245,12 @@ return {
+ 		if (zone.masq || zone.masq6)
+ 			zone.dflags.snat = true;
+ 
++		/* inbound packets to a full cone mapping are ct status dnat */
++		if (zone.masq && zone.fullcone) {
++			zone.dflags.dnat = true;
++			zone.fullcone_sources = filter(masq_dest_subnets[0], a => !a.invert);
++		}
++
+ 		if ((zone.auto_helper && !(zone.masq || zone.masq6)) || length(zone.helper)) {
+ 			zone.dflags.helper = true;
+ 
+diff --git a/tests/02_zones/09_fullcone b/tests/02_zones/09_fullcone
+new file mode 100644
+index 0000000..09fabfc
+--- /dev/null
++++ b/tests/02_zones/09_fullcone
+@@ -0,0 +1,399 @@
++Testing full cone NAT: with defaults.fullcone enabled, IPv4 masquerading of
++a zone becomes fullcone over the same masq_src/masq_dest expansion, zones
++with fullcone 0 keep masquerade, and the inbound fullcone rules go to the
++end of the main dstnat chain, after the chain-append includes (miniupnpd's
++jump), matching the zone like its dstnat jump plus each non-inverted IPv4
++masq_dest as source. IPv6 masquerading and helpers are unchanged.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth2_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth3_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_usr_share_nftables_d_chain-post_dstnat_20-miniupnpd_nft.txt --
++jump upnp_prerouting
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_chain_inet_fw4-test_c_type_nat_hook_postrouting_priority_100_add_rule_inet_fw4-test_c_meta_nfproto_ipv4_fullcone_2_1_echo_.txt --
++0
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{
++			"fullcone": "1"
++		}
++	],
++	"zone": [
++		{
++			"name": "lan",
++			"input": "ACCEPT",
++			"output": "ACCEPT",
++			"forward": "ACCEPT",
++			"device": "br-lan"
++		},
++		{
++			".description": "masq_src/masq_dest expansion as masquerade, one inbound rule per positive IPv4 masq_dest",
++			"name": "wan",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": [ "eth1", "wwan+" ],
++			"masq": "1",
++			"masq6": "1",
++			"masq_src": [ "10.0.0.0/8", "!10.0.0.9", "2001:db8::/32" ],
++			"masq_dest": [ "198.51.100.0/24", "203.0.113.5", "!198.51.100.7", "0.0.10.0/0.0.255.0", "2001:db8:1::/48" ]
++		},
++		{
++			".description": "Zone opted out keeps masquerade and gets no dstnat chain",
++			"name": "wan2",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth2",
++			"masq": "1",
++			"fullcone": "0"
++		},
++		{
++			".description": "Subnet zone without masq_dest: a single inbound rule",
++			"name": "wan3",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth3",
++			"subnet": [ "192.0.2.0/24", "2001:db8:3::/48" ],
++			"masq": "1"
++		}
++	],
++	"redirect": [
++		{
++			"name": "Forward 8080",
++			"src": "wan",
++			"proto": "tcp",
++			"src_dport": "8080",
++			"dest_ip": "10.0.0.2",
++			"target": "DNAT"
++		}
++	],
++	"include": [
++		{
++			"type": "nftables",
++			"path": "/usr/share/nftables.d/chain-post/dstnat/20-miniupnpd.nft",
++			"position": "chain-post",
++			"chain": "dstnat"
++		}
++	]
++}
++-- End --
++
++-- Expect stderr --
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "br-lan" }
++	define lan_subnets = {  }
++
++	define wan_devices = { "eth1", "wwan*" }
++	define wan_subnets = {  }
++
++	define wan2_devices = { "eth2" }
++	define wan2_subnets = {  }
++
++	define wan3_devices = { "eth3" }
++	define wan3_subnets = { 192.0.2.0/24, 2001:db8:3::/48 }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "br-lan" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname "wwan*" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++		iifname "eth2" jump input_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 input traffic"
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 jump input_wan3 comment "!fw4: Handle wan3 IPv4 input traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 jump input_wan3 comment "!fw4: Handle wan3 IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "br-lan" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname "wwan*" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++		iifname "eth2" jump forward_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 forward traffic"
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 jump forward_wan3 comment "!fw4: Handle wan3 IPv4 forward traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 jump forward_wan3 comment "!fw4: Handle wan3 IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "br-lan" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname "wwan*" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++		oifname "eth2" jump output_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 output traffic"
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 jump output_wan3 comment "!fw4: Handle wan3 IPv4 output traffic"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 jump output_wan3 comment "!fw4: Handle wan3 IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "br-lan" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		ct status dnat accept comment "!fw4: Accept port redirections"
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		ct status dnat accept comment "!fw4: Accept port forwards"
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		oifname "wwan*" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "wwan*" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++		oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "wwan*" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "wwan*" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan2 {
++		jump drop_from_wan2
++	}
++
++	chain output_wan2 {
++		jump accept_to_wan2
++	}
++
++	chain forward_wan2 {
++		jump drop_to_wan2
++	}
++
++	chain accept_to_wan2 {
++		meta nfproto ipv4 oifname "eth2" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth2" counter accept comment "!fw4: accept wan2 IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan2 {
++		iifname "eth2" counter drop comment "!fw4: drop wan2 IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan2 {
++		oifname "eth2" counter drop comment "!fw4: drop wan2 IPv4/IPv6 traffic"
++	}
++
++	chain input_wan3 {
++		ct status dnat accept comment "!fw4: Accept port redirections"
++		jump drop_from_wan3
++	}
++
++	chain output_wan3 {
++		jump accept_to_wan3
++	}
++
++	chain forward_wan3 {
++		ct status dnat accept comment "!fw4: Accept port forwards"
++		jump drop_to_wan3
++	}
++
++	chain accept_to_wan3 {
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 counter accept comment "!fw4: accept wan3 IPv4 traffic"
++		meta nfproto ipv4 oifname "eth3" ip6 daddr 2001:db8:3::/48 ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 counter accept comment "!fw4: accept wan3 IPv6 traffic"
++	}
++
++	chain drop_from_wan3 {
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 counter drop comment "!fw4: drop wan3 IPv4 traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 counter drop comment "!fw4: drop wan3 IPv6 traffic"
++	}
++
++	chain drop_to_wan3 {
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 counter drop comment "!fw4: drop wan3 IPv4 traffic"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 counter drop comment "!fw4: drop wan3 IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++		iifname "wwan*" jump dstnat_wan comment "!fw4: Handle wan IPv4/IPv6 dstnat traffic"
++		iifname "eth1" jump dstnat_wan comment "!fw4: Handle wan IPv4/IPv6 dstnat traffic"
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 jump dstnat_wan3 comment "!fw4: Handle wan3 IPv4 dstnat traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 jump dstnat_wan3 comment "!fw4: Handle wan3 IPv6 dstnat traffic"
++		include "/usr/share/nftables.d/chain-post/dstnat/20-miniupnpd.nft"
++		meta nfproto ipv4 iifname "wwan*" ip saddr 198.51.100.0/24 fullcone comment "!fw4: FullCone NAT IPv4 wan inbound traffic"
++		meta nfproto ipv4 iifname "wwan*" ip saddr 203.0.113.5 fullcone comment "!fw4: FullCone NAT IPv4 wan inbound traffic"
++		meta nfproto ipv4 iifname "wwan*" ip saddr & 0.0.255.0 == 0.0.10.0 fullcone comment "!fw4: FullCone NAT IPv4 wan inbound traffic"
++		meta nfproto ipv4 iifname "eth1" ip saddr 198.51.100.0/24 fullcone comment "!fw4: FullCone NAT IPv4 wan inbound traffic"
++		meta nfproto ipv4 iifname "eth1" ip saddr 203.0.113.5 fullcone comment "!fw4: FullCone NAT IPv4 wan inbound traffic"
++		meta nfproto ipv4 iifname "eth1" ip saddr & 0.0.255.0 == 0.0.10.0 fullcone comment "!fw4: FullCone NAT IPv4 wan inbound traffic"
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 fullcone comment "!fw4: FullCone NAT IPv4 wan3 inbound traffic"
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "wwan*" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++		oifname "eth2" jump srcnat_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 srcnat traffic"
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 jump srcnat_wan3 comment "!fw4: Handle wan3 IPv4 srcnat traffic"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 jump srcnat_wan3 comment "!fw4: Handle wan3 IPv6 srcnat traffic"
++	}
++
++	chain dstnat_wan {
++		meta nfproto ipv4 tcp dport 8080 counter dnat 10.0.0.2:8080 comment "!fw4: Forward 8080"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 ip saddr 10.0.0.0/8 ip saddr != 10.0.0.9 ip daddr != 198.51.100.7 ip daddr & 0.0.255.0 == 0.0.10.0 fullcone comment "!fw4: FullCone NAT IPv4 wan traffic"
++		meta nfproto ipv4 ip saddr 10.0.0.0/8 ip saddr != 10.0.0.9 ip daddr { 198.51.100.0/24, 203.0.113.5 } ip daddr != 198.51.100.7 fullcone comment "!fw4: FullCone NAT IPv4 wan traffic"
++		meta nfproto ipv6 ip6 saddr 2001:db8::/32 ip6 daddr 2001:db8:1::/48 masquerade comment "!fw4: Masquerade IPv6 wan traffic"
++	}
++
++	chain srcnat_wan2 {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan2 traffic"
++	}
++
++	chain dstnat_wan3 {
++	}
++
++	chain srcnat_wan3 {
++		meta nfproto ipv4 fullcone comment "!fw4: FullCone NAT IPv4 wan3 traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
+diff --git a/tests/02_zones/10_fullcone_unavailable_nft b/tests/02_zones/10_fullcone_unavailable_nft
+new file mode 100644
+index 0000000..9ccefaf
+--- /dev/null
++++ b/tests/02_zones/10_fullcone_unavailable_nft
+@@ -0,0 +1,213 @@
++Testing that full cone NAT falls back to masquerade with a warning when
++nft lacks the fullcone statement, and that the reason is kept in the defaults
++for the state file. Inbound rules and the dnat flag are not emitted.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- Expect stderr --
++[!] Section @defaults[0] option 'fullcone' requires the unavailable nft fullcone expression (nft), using masquerade
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define wan_devices = { "eth1" }
++	define wan_subnets = {  }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_wan {
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 ip daddr 198.51.100.0/24 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
++
++-- Testcase --
++{%
++	let fw4 = require("fw4");
++	fw4.load(false);
++	print(fw4.state.defaults.fullcone, " ", fw4.state.defaults.fullcone_missing, " ", fw4.state.zones[0].fullcone, "\n");
++%}
++-- End --
++
++-- Expect stderr --
++[!] Section @defaults[0] option 'fullcone' requires the unavailable nft fullcone expression (nft), using masquerade
++-- End --
++
++-- Expect stdout --
++false nft false
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_chain_inet_fw4-test_c_type_nat_hook_postrouting_priority_100_add_rule_inet_fw4-test_c_meta_nfproto_ipv4_fullcone_2_1_echo_.txt --
++Error: syntax error, unexpected string
++add table inet fw4-test; add chain inet fw4-test c { type nat hook postrouting priority 100; }; add rule inet fw4-test c meta nfproto ipv4 fullcone
++                                                                                                                                                      ^^^^^^^^
++1
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{
++			"fullcone": "1"
++		}
++	],
++	"zone": [
++		{
++			"name": "wan",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth1",
++			"masq": "1",
++			"masq_dest": [ "198.51.100.0/24" ]
++		}
++	]
++}
++-- End --
+diff --git a/tests/02_zones/11_fullcone_unavailable_kernel b/tests/02_zones/11_fullcone_unavailable_kernel
+new file mode 100644
+index 0000000..8167e95
+--- /dev/null
++++ b/tests/02_zones/11_fullcone_unavailable_kernel
+@@ -0,0 +1,213 @@
++Testing that full cone NAT falls back to masquerade with a warning when
++the kernel lacks the fullcone expression, and that the reason is kept in the defaults
++for the state file. Inbound rules and the dnat flag are not emitted.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- Expect stderr --
++[!] Section @defaults[0] option 'fullcone' requires the unavailable nft fullcone expression (kernel), using masquerade
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define wan_devices = { "eth1" }
++	define wan_subnets = {  }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_wan {
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 ip daddr 198.51.100.0/24 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
++
++-- Testcase --
++{%
++	let fw4 = require("fw4");
++	fw4.load(false);
++	print(fw4.state.defaults.fullcone, " ", fw4.state.defaults.fullcone_missing, " ", fw4.state.zones[0].fullcone, "\n");
++%}
++-- End --
++
++-- Expect stderr --
++[!] Section @defaults[0] option 'fullcone' requires the unavailable nft fullcone expression (kernel), using masquerade
++-- End --
++
++-- Expect stdout --
++false kernel false
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_chain_inet_fw4-test_c_type_nat_hook_postrouting_priority_100_add_rule_inet_fw4-test_c_meta_nfproto_ipv4_fullcone_2_1_echo_.txt --
++Error: Could not process rule: No such file or directory
++add table inet fw4-test; add chain inet fw4-test c { type nat hook postrouting priority 100; }; add rule inet fw4-test c meta nfproto ipv4 fullcone
++                                                                                                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
++1
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{
++			"fullcone": "1"
++		}
++	],
++	"zone": [
++		{
++			"name": "wan",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth1",
++			"masq": "1",
++			"masq_dest": [ "198.51.100.0/24" ]
++		}
++	]
++}
++-- End --
+diff --git a/tests/02_zones/12_fullcone_disabled b/tests/02_zones/12_fullcone_disabled
+new file mode 100644
+index 0000000..f0b4f56
+--- /dev/null
++++ b/tests/02_zones/12_fullcone_disabled
+@@ -0,0 +1,378 @@
++Testing that with defaults.fullcone disabled the ruleset is the one of the
++unpatched firewall4 (expected stdout rendered by firewall4 18fc0ead), whatever
++the zone fullcone options say. The fullcone options are known, so no warnings.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth2_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth3_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_usr_share_nftables_d_chain-post_dstnat_20-miniupnpd_nft.txt --
++jump upnp_prerouting
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{
++			"fullcone": "0"
++		}
++	],
++	"zone": [
++		{
++			"name": "lan",
++			"input": "ACCEPT",
++			"output": "ACCEPT",
++			"forward": "ACCEPT",
++			"device": "br-lan"
++		},
++		{
++			".description": "masq_src/masq_dest expansion as masquerade, one inbound rule per positive IPv4 masq_dest",
++			"name": "wan",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": [ "eth1", "wwan+" ],
++			"masq": "1",
++			"masq6": "1",
++			"masq_src": [ "10.0.0.0/8", "!10.0.0.9", "2001:db8::/32" ],
++			"masq_dest": [ "198.51.100.0/24", "203.0.113.5", "!198.51.100.7", "0.0.10.0/0.0.255.0", "2001:db8:1::/48" ]
++		},
++		{
++			".description": "Zone opted out keeps masquerade and gets no dstnat chain",
++			"name": "wan2",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth2",
++			"masq": "1",
++			"fullcone": "0"
++		},
++		{
++			".description": "Subnet zone without masq_dest: a single inbound rule",
++			"name": "wan3",
++			"input": "DROP",
++			"output": "ACCEPT",
++			"forward": "DROP",
++			"device": "eth3",
++			"subnet": [ "192.0.2.0/24", "2001:db8:3::/48" ],
++			"masq": "1"
++		}
++	],
++	"redirect": [
++		{
++			"name": "Forward 8080",
++			"src": "wan",
++			"proto": "tcp",
++			"src_dport": "8080",
++			"dest_ip": "10.0.0.2",
++			"target": "DNAT"
++		}
++	],
++	"include": [
++		{
++			"type": "nftables",
++			"path": "/usr/share/nftables.d/chain-post/dstnat/20-miniupnpd.nft",
++			"position": "chain-post",
++			"chain": "dstnat"
++		}
++	]
++}
++-- End --
++
++-- Expect stderr --
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "br-lan" }
++	define lan_subnets = {  }
++
++	define wan_devices = { "eth1", "wwan*" }
++	define wan_subnets = {  }
++
++	define wan2_devices = { "eth2" }
++	define wan2_subnets = {  }
++
++	define wan3_devices = { "eth3" }
++	define wan3_subnets = { 192.0.2.0/24, 2001:db8:3::/48 }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "br-lan" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname "wwan*" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++		iifname "eth1" jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++		iifname "eth2" jump input_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 input traffic"
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 jump input_wan3 comment "!fw4: Handle wan3 IPv4 input traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 jump input_wan3 comment "!fw4: Handle wan3 IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "br-lan" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname "wwan*" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++		iifname "eth1" jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++		iifname "eth2" jump forward_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 forward traffic"
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 jump forward_wan3 comment "!fw4: Handle wan3 IPv4 forward traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 jump forward_wan3 comment "!fw4: Handle wan3 IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "br-lan" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname "wwan*" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++		oifname "eth1" jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++		oifname "eth2" jump output_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 output traffic"
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 jump output_wan3 comment "!fw4: Handle wan3 IPv4 output traffic"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 jump output_wan3 comment "!fw4: Handle wan3 IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "br-lan" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		ct status dnat accept comment "!fw4: Accept port redirections"
++		jump drop_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		ct status dnat accept comment "!fw4: Accept port forwards"
++		jump drop_to_wan
++	}
++
++	chain accept_to_wan {
++		oifname "wwan*" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "wwan*" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++		oifname "eth1" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth1" counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan {
++		iifname "wwan*" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++		iifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan {
++		oifname "wwan*" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++		oifname "eth1" counter drop comment "!fw4: drop wan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan2 {
++		jump drop_from_wan2
++	}
++
++	chain output_wan2 {
++		jump accept_to_wan2
++	}
++
++	chain forward_wan2 {
++		jump drop_to_wan2
++	}
++
++	chain accept_to_wan2 {
++		meta nfproto ipv4 oifname "eth2" ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname "eth2" counter accept comment "!fw4: accept wan2 IPv4/IPv6 traffic"
++	}
++
++	chain drop_from_wan2 {
++		iifname "eth2" counter drop comment "!fw4: drop wan2 IPv4/IPv6 traffic"
++	}
++
++	chain drop_to_wan2 {
++		oifname "eth2" counter drop comment "!fw4: drop wan2 IPv4/IPv6 traffic"
++	}
++
++	chain input_wan3 {
++		jump drop_from_wan3
++	}
++
++	chain output_wan3 {
++		jump accept_to_wan3
++	}
++
++	chain forward_wan3 {
++		jump drop_to_wan3
++	}
++
++	chain accept_to_wan3 {
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 counter accept comment "!fw4: accept wan3 IPv4 traffic"
++		meta nfproto ipv4 oifname "eth3" ip6 daddr 2001:db8:3::/48 ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 counter accept comment "!fw4: accept wan3 IPv6 traffic"
++	}
++
++	chain drop_from_wan3 {
++		meta nfproto ipv4 iifname "eth3" ip saddr 192.0.2.0/24 counter drop comment "!fw4: drop wan3 IPv4 traffic"
++		meta nfproto ipv6 iifname "eth3" ip6 saddr 2001:db8:3::/48 counter drop comment "!fw4: drop wan3 IPv6 traffic"
++	}
++
++	chain drop_to_wan3 {
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 counter drop comment "!fw4: drop wan3 IPv4 traffic"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 counter drop comment "!fw4: drop wan3 IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++		iifname "wwan*" jump dstnat_wan comment "!fw4: Handle wan IPv4/IPv6 dstnat traffic"
++		iifname "eth1" jump dstnat_wan comment "!fw4: Handle wan IPv4/IPv6 dstnat traffic"
++		include "/usr/share/nftables.d/chain-post/dstnat/20-miniupnpd.nft"
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		oifname "wwan*" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++		oifname "eth1" jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++		oifname "eth2" jump srcnat_wan2 comment "!fw4: Handle wan2 IPv4/IPv6 srcnat traffic"
++		meta nfproto ipv4 oifname "eth3" ip daddr 192.0.2.0/24 jump srcnat_wan3 comment "!fw4: Handle wan3 IPv4 srcnat traffic"
++		meta nfproto ipv6 oifname "eth3" ip6 daddr 2001:db8:3::/48 jump srcnat_wan3 comment "!fw4: Handle wan3 IPv6 srcnat traffic"
++	}
++
++	chain dstnat_wan {
++		meta nfproto ipv4 tcp dport 8080 counter dnat 10.0.0.2:8080 comment "!fw4: Forward 8080"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 ip saddr 10.0.0.0/8 ip saddr != 10.0.0.9 ip daddr != 198.51.100.7 ip daddr & 0.0.255.0 == 0.0.10.0 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++		meta nfproto ipv4 ip saddr 10.0.0.0/8 ip saddr != 10.0.0.9 ip daddr { 198.51.100.0/24, 203.0.113.5 } ip daddr != 198.51.100.7 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++		meta nfproto ipv6 ip6 saddr 2001:db8::/32 ip6 daddr 2001:db8:1::/48 masquerade comment "!fw4: Masquerade IPv6 wan traffic"
++	}
++
++	chain srcnat_wan2 {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan2 traffic"
++	}
++
++	chain srcnat_wan3 {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan3 traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --

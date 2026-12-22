@@ -1,0 +1,35 @@
+--- a/bridge.c
++++ b/bridge.c
+@@ -334,25 +334,31 @@
+ 
+ 	device_broadcast_event(&bst->dev, DEV_EVENT_TOPO_CHANGE);
+ 
+ 	return 0;
+ }
+ 
+ static void bridge_stp_notify(struct bridge_state *bst)
+ {
+ 	struct bridge_config *cfg = &bst->config;
+ 
+-	if (!cfg->stp || cfg->stp_kernel)
++	if (!cfg->stp)
+ 		return;
+ 
+ 	blob_buf_init(&b, 0);
+ 	blobmsg_add_string(&b, "name", bst->dev.ifname);
++	if (cfg->stp_kernel) {
++		/* ustp keeps the config of every bridge it was offered; drop it,
++		 * or ustp takes this bridge back from kernel STP. */
++		netifd_ubus_device_notify("stp_release", b.head, 1000);
++		return;
++	}
+ 	if (cfg->stp_proto)
+ 		blobmsg_add_string(&b, "proto", cfg->stp_proto);
+ 	blobmsg_add_u32(&b, "forward_delay", cfg->forward_delay);
+ 	blobmsg_add_u32(&b, "hello_time", cfg->hello_time);
+ 	blobmsg_add_u32(&b, "max_age", cfg->max_age);
+ 	if (cfg->flags & BRIDGE_OPT_AGEING_TIME)
+ 		blobmsg_add_u32(&b, "ageing_time", cfg->ageing_time);
+ 	netifd_ubus_device_notify("stp_init", b.head, 1000);
+ }
+ 

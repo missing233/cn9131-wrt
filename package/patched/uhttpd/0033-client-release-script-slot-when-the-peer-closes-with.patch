@@ -1,0 +1,172 @@
+From 46f35c83598738dbb4323a73aa3e8f27fadb4b1f Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Wed, 16 Sep 2026 21:38:55 +0200
+Subject: [PATCH 33/34] client: release script slot when the peer closes with
+ an unfinished body
+
+An HTTP request that announces a body (Content-Length or Transfer-Encoding:
+chunked) but closes the connection before sending it leaves the client in
+CLIENT_STATE_DATA with a pending script dispatch. When the peer's FIN then
+fires, uh_client_notify_state() unconditionally returned on
+CLIENT_STATE_DATA, so the connection was never closed and the script slot
+was never released. The connection then pinned one of the (by default) 3
+script requests until script_timeout expired; three such connections
+exhausted the pool and denied CGI/Lua/ucode requests (e.g. the LuCI
+management UI) to every client.
+
+Add uh_client_body_complete(), which reports whether the full request body
+has been received, and only keep the connection open on peer EOF when it
+has. The body is only parsed as fast as the script consumes it, so a
+request still in CLIENT_STATE_DATA may well have its complete body
+buffered, e.g. while it is deferred waiting for a script slot:
+
+- For a Content-Length body, the outstanding byte count
+  (request.content_length) is compared against the bytes still buffered
+  in the ustream (r.data_bytes).
+- For a chunked body, the buffered bytes are walked from the current
+  parser position without consuming them, and the body counts as complete
+  once the terminal chunk and the end of the trailer section are buffered.
+
+The read stream is a single compacted buffer and the peer's EOF is only
+seen once everything it sent has been read into it, so the buffered data
+covers all of the remaining body.
+
+On EOF with the body still outstanding the connection now falls through to
+client_close(), releasing both the connection and its script slot
+immediately. A peer that sent the full body and then closed (the normal
+half-close) is handled as before: the connection is kept and the pending
+response is sent.
+
+Fixes: https://github.com/openwrt/uhttpd/security/advisories/GHSA-p2hf-3hpj-hfpc
+Signed-off-by: Jo-Philipp Wich <jo@mein.io>
+---
+ client.c | 104 ++++++++++++++++++++++++++++++++++++++++++++++++++++++-
+ 1 file changed, 103 insertions(+), 1 deletion(-)
+
+diff --git a/client.c b/client.c
+index cf8ec77..86b456c 100644
+--- a/client.c
++++ b/client.c
+@@ -854,12 +854,113 @@ static void client_close(struct client *cl)
+ 	uh_unblock_listeners();
+ }
+ 
++/*
++ * Returns true when the full request body has been received, i.e. it is
++ * safe to keep the connection alive after the peer has closed its write
++ * direction. This distinguishes a legitimate half-close (the client sent
++ * the entire body and now waits for the response) from a connection that
++ * was abandoned while the body was still outstanding (the remaining bytes
++ * will never arrive).
++ *
++ * request.content_length holds the number of body bytes not yet handed to
++ * the script (it is decremented as each byte is consumed, and set to each
++ * chunk's size for chunked bodies); ustream r.data_bytes holds the total
++ * body bytes buffered but not yet consumed. The body is complete when
++ * everything still expected has already been received - either consumed or
++ * still sitting in the read buffer.
++ *
++ * A chunked body is only parsed as fast as the script consumes it, so a
++ * complete body may still sit unparsed in the read buffer, e.g. while the
++ * request is deferred or the script stopped reading. Walk the buffered
++ * bytes from the current parser position, without consuming anything, and
++ * report completeness once the terminal chunk and the end of the trailer
++ * section are buffered. The read stream is a single, compacted buffer and
++ * the peer's EOF is only seen after everything it sent has been read into
++ * it, so the head fragment covers all of the remaining body.
++ */
++static bool uh_chunked_body_complete(struct client *cl)
++{
++	struct http_request *r = &cl->request;
++	enum chunked_state state = r->transfer_chunked;
++	long remaining = r->content_length;
++	char *buf, *sep;
++	int len;
++
++	buf = ustream_get_read_buf(cl->us, &len);
++	if (!buf)
++		len = 0;
++
++	while (1) {
++		if (state == CHUNKED_TRAILER) {
++			sep = find_crlf(buf, len);
++			if (!sep)
++				return false;
++
++			if (sep == buf)
++				return true; /* blank line ends the trailer section */
++
++			len -= sep + 2 - buf;
++			buf = sep + 2;
++			continue;
++		}
++
++		/* outstanding data of the current chunk */
++		if (remaining > len)
++			return false;
++
++		buf += remaining;
++		len -= remaining;
++
++		/* CRLF terminating the data of the previous chunk; malformed
++		 * framing fails the request anyway, so do not keep it alive */
++		if (state == CHUNKED_NEXT) {
++			if (len < 2 || buf[0] != '\r' || buf[1] != '\n')
++				return false;
++
++			buf += 2;
++			len -= 2;
++		}
++
++		sep = find_crlf(buf, len);
++		if (!sep)
++			return false;
++
++		remaining = parse_chunksize(buf, sep);
++		if (remaining < 0)
++			return false;
++
++		len -= sep + 2 - buf;
++		buf = sep + 2;
++		state = remaining ? CHUNKED_NEXT : CHUNKED_TRAILER;
++	}
++}
++
++static bool uh_client_body_complete(struct client *cl)
++{
++	struct http_request *r = &cl->request;
++	struct ustream *s = cl->us;
++
++	if (r->transfer_chunked)
++		return uh_chunked_body_complete(cl);
++
++	return r->content_length <= (int)s->r.data_bytes;
++}
++
+ void uh_client_notify_state(struct client *cl)
+ {
+ 	struct ustream *s = cl->us;
+ 
+ 	if (!s->write_error && cl->state != CLIENT_STATE_CLEANUP) {
+-		if (cl->state == CLIENT_STATE_DATA)
++		/*
++		 * A peer that closed while the request body was still
++		 * outstanding (e.g. headers announcing a Content-Length with
++		 * the body never sent) will never deliver the remaining bytes.
++		 * The script slot and the connection would otherwise be pinned
++		 * until script_timeout expires, so release them here. Only keep
++		 * the connection when the full body has actually been received.
++		 */
++		if (cl->state == CLIENT_STATE_DATA &&
++		    uh_client_body_complete(cl))
+ 			return;
+ 
+ 		if (!s->eof || s->w.data_bytes)
+@@ -961,6 +1062,7 @@ bool uh_accept_client(int fd, bool tls)
+ 	return true;
+ }
+ 
++
+ void uh_close_fds(void)
+ {
+ 	struct client *cl;

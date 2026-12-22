@@ -1,0 +1,29 @@
+--- a/www/luci-static/resources/view/status/include/30_network.js
++++ b/www/luci-static/resources/view/status/include/30_network.js
+@@ -1,4 +1,4 @@
+-'use strict';'require baseclass';'require fs';'require network';'require ui';function progressbar(value,max,byte){var vn=parseInt(value)||0,mn=parseInt(max)||100,fv=byte?String.format('%1024.2mB',value):value,fm=byte?String.format('%1024.2mB',max):max,pc=Math.floor((100/mn)*vn);return E('div',{'class':'cbi-progressbar','title':'%s / %s (%d%%)'.format(fv,fm,pc)},E('div',{'style':'width:%.2f%%'.format(pc)}));}
++'use strict';'require baseclass';'require fs';'require network';'require ui';'require uci';function progressbar(value,max,byte){var vn=parseInt(value)||0,mn=parseInt(max)||100,fv=byte?String.format('%1024.2mB',value):value,fm=byte?String.format('%1024.2mB',max):max,pc=Math.floor((100/mn)*vn);return E('div',{'class':'cbi-progressbar','title':'%s / %s (%d%%)'.format(fv,fm,pc)},E('div',{'style':'width:%.2f%%'.format(pc)}));}
+ function addEntries(label, array) {
+ 	return Array.isArray(array) ? array.flatMap((item) => [label, item]) : [label, null];
+ }
+@@ -48,7 +48,7 @@
+ 				...addEntries(_('Prefix Delegated'), ipv6 ? ifc.getIP6Prefixes?.() : null),
+ 				...(tunnel ? tunnelEntries(ifc, addrs, wan6) : [
+ 					...addEntries(_('Address'), addrs),
+-					_('Gateway'), ipv6 ? (ifc.getGateway6Addr() || '::') : (ifc.getGatewayAddr() || '0.0.0.0')
++					_('Gateway'), ipv6 ? (ifc.getGateway6Addr() || '::') : (ifc.getGatewayAddr() || ((ifc._ubus('ipv4-address') || [])[0] || {}).ptpaddress || '0.0.0.0')
+ 				]),
+ 				...addEntries(_('DNS'), dnssrv),
+ 				_('Expires'), (expires != null && expires > -1) ? '%t'.format(expires) : null,
+@@ -61,7 +61,7 @@
+ 		])
+ 	]);
+ }
+-return baseclass.extend({title:_('Network'),load:function(){return Promise.all([fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'),fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'),network.getWANNetworks(),network.getWAN6Networks()]);},render:function(data){var ct_count=+data[0],ct_max=+data[1],wan_nets=data[2],wan6_nets=data[3];var fields=[_('Active Connections'),ct_max?ct_count:null];var ctstatus=E('table',{'class':'table'});for(var i=0;i<fields.length;i+=2){ctstatus.appendChild(E('tr',{'class':'tr'},[E('td',{'class':'td left','width':'33%'},[fields[i]]),E('td',{'class':'td left'},[(fields[i+1]!=null)?progressbar(fields[i+1],ct_max):'?'])]));}
+-var netstatus=E('div',{'class':'network-status-table'});for(var i=0;i<wan_nets.length;i++)
+-netstatus.appendChild(renderbox(wan_nets[i],false,wan6_nets[0]));for(var i=0;i<wan6_nets.length;i++)
++return baseclass.extend({title:_('Network'),load:function(){return Promise.all([fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_count'),fs.trimmed('/proc/sys/net/netfilter/nf_conntrack_max'),network.getWANNetworks(),network.getWAN6Networks(),network.getNetworks(),L.resolveDefault(uci.load('firewall'),null)]);},render:function(data){var ct_count=+data[0],ct_max=+data[1],wan_nets=data[2],wan6_nets=data[3];var fields=[_('Active Connections'),ct_max?ct_count:null];var ctstatus=E('table',{'class':'table'});for(var i=0;i<fields.length;i+=2){ctstatus.appendChild(E('tr',{'class':'tr'},[E('td',{'class':'td left','width':'33%'},[fields[i]]),E('td',{'class':'td left'},[(fields[i+1]!=null)?progressbar(fields[i+1],ct_max):'?'])]));}
++var netstatus=E('div',{'class':'network-status-table'});var seen={};wan_nets.forEach(function(n){seen[n.getName()]=true;});var masq={};uci.sections('firewall','zone').forEach(function(z){if(z.masq==='1')[].concat(z.network||[]).join(' ').split(/\s+/).forEach(function(n){if(n)masq[n]=true;});});var more=(data[4]||[]).filter(function(n){return masq[n.getName()]&&!seen[n.getName()]&&n.isUp()&&(n.getIPAddrs()||[]).length;});for(var i=0;i<wan_nets.length;i++)
++netstatus.appendChild(renderbox(wan_nets[i],false,wan6_nets[0]));more.forEach(function(n){netstatus.appendChild(renderbox(n,false,wan6_nets[0]));});for(var i=0;i<wan6_nets.length;i++)
+ netstatus.appendChild(renderbox(wan6_nets[i],true));return E([netstatus,ctstatus]);}});
+\ No newline at end of file

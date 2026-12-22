@@ -1,0 +1,131 @@
+--- a/interface-ip.c
++++ b/interface-ip.c
+@@ -21,6 +21,7 @@
+ #include <limits.h>
+ #include <arpa/inet.h>
+ #include <netinet/in.h>
++#include <linux/rtnetlink.h>
+ 
+ #include "netifd.h"
+ #include "device.h"
+@@ -969,6 +970,98 @@
+ 		break;
+ 	}
+ 	return ret;
++}
++
++/* Deprecated address of a withdrawn assignment, left on its device until it expires */
++struct prefix_leftover {
++	struct list_head head;
++	struct in6_addr addr;
++	uint8_t mask;
++	time_t valid_until;
++	char ifname[IFNAMSIZ];
++};
++
++static LIST_HEAD(prefix_leftovers);
++
++static bool
++prefix_overlap(const struct in6_addr *a, uint8_t alen, const struct in6_addr *b, uint8_t blen)
++{
++	union if_addr x = { .in6 = *a }, y = { .in6 = *b };
++
++	return match_if_addr(&x, &y, alen < blen ? alen : blen);
++}
++
++static void
++prefix_leftover_free(struct prefix_leftover *l)
++{
++	list_del(&l->head);
++	free(l);
++}
++
++/* Delete the address and the prefix route the kernel added for it */
++static void
++prefix_leftover_remove(struct prefix_leftover *l)
++{
++	struct device *dev = device_find(l->ifname);
++
++	if (dev && dev->ifindex) {
++		struct device_addr addr = {
++			.flags = DEVADDR_INET6, .mask = l->mask, .addr.in6 = l->addr,
++		};
++		struct device_route route = {
++			.flags = DEVADDR_INET6 | DEVROUTE_PROTO, .proto = RTPROT_KERNEL,
++			.mask = l->mask < 64 ? 64 : l->mask, .addr.in6 = l->addr,
++		};
++
++		clear_if_addr(&route.addr, route.mask);
++		system_del_address(dev, &addr);
++		system_del_route(dev, &route);
++	}
++	prefix_leftover_free(l);
++}
++
++/*
++ * addr/mask is being assigned on dev: a deprecated copy of it on another device would
++ * take the replies for the subprefix, so it goes; one on dev itself is owned again.
++ */
++static void
++prefix_leftovers_claim(const struct in6_addr *addr, uint8_t mask, const struct device *dev)
++{
++	struct prefix_leftover *l, *tmp;
++	time_t now = system_get_rtime();
++
++	list_for_each_entry_safe(l, tmp, &prefix_leftovers, head) {
++		if (l->valid_until <= now)
++			prefix_leftover_free(l);
++		else if (!prefix_overlap(&l->addr, l->mask, addr, mask))
++			continue;
++		else if (strcmp(l->ifname, dev->ifname))
++			prefix_leftover_remove(l);
++		else if (IN6_ARE_ADDR_EQUAL(&l->addr, addr))
++			prefix_leftover_free(l);
++	}
++}
++
++static void
++prefix_leftover_add(const struct device_addr *addr, const struct device *dev)
++{
++	struct prefix_leftover *l, *tmp;
++	time_t now = system_get_rtime();
++
++	list_for_each_entry_safe(l, tmp, &prefix_leftovers, head)
++		if (l->valid_until <= now || (!strcmp(l->ifname, dev->ifname) &&
++				IN6_ARE_ADDR_EQUAL(&l->addr, &addr->addr.in6)))
++			prefix_leftover_free(l);
++
++	l = calloc(1, sizeof(*l));
++	if (!l)
++		return;
++
++	l->addr = addr->addr.in6;
++	l->mask = addr->mask;
++	l->valid_until = addr->valid_until;
++	strncpy(l->ifname, dev->ifname, sizeof(l->ifname) - 1);
++	list_add(&l->head, &prefix_leftovers);
+ }
+ 
+ static void
+@@ -1027,9 +1120,10 @@
+ 		interface_set_route_info(iface, &route);
+ 
+ 		system_del_route(l3_downlink, &route);
+-		if (addr.valid_until)
++		if (addr.valid_until) {
+ 			system_add_address(l3_downlink, &addr);
+-		else
++			prefix_leftover_add(&addr, l3_downlink);
++		} else
+ 			system_del_address(l3_downlink, &addr);
+ 
+ 		assignment->addr = in6addr_any;
+@@ -1044,6 +1138,8 @@
+ 			assignment->addr = addr.addr.in6;
+ 			route.addr = addr.addr;
+ 		}
++
++		prefix_leftovers_claim(&addr.addr.in6, addr.mask, l3_downlink);
+ 
+ 		addr.flags |= DEVADDR_OFFLINK;
+ 		if (system_add_address(l3_downlink, &addr))

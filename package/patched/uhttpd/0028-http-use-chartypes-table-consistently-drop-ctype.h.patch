@@ -1,0 +1,228 @@
+From 027ab80f8b6dd06747b9370422f17e51a38a5fdd Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Fri, 24 Jul 2026 10:49:26 +0200
+Subject: [PATCH 28/34] http: use chartypes table consistently, drop ctype.h
+
+Move the chartypes character classification table and enum from
+client.c to utils.c/utils.h so all modules can share it. Replace
+all ctype.h macro usage (isspace, isxdigit, isalnum, isupper,
+tolower) with chartypes lookups and inline helpers.
+
+Add RFC 9110 character class helper macros:
+- uh_is_tchar()  - token characters for header names
+- uh_is_wsp()    - whitespace
+- uh_is_owsl()   - optional whitespace (leading)
+- uh_is_digit()  - decimal digits
+- uh_is_hexdig() - hexadecimal digits
+
+This makes the HTTP parser logic use a single, consistent character
+classification source and removes the locale-dependent ctype.h
+dependency.
+
+Signed-off-by: Jo-Philipp Wich <jo@mein.io>
+---
+ client.c | 53 ++++++++---------------------------------------------
+ utils.c  | 29 ++++++++++++++++++++++++-----
+ utils.h  | 22 ++++++++++++++++++++++
+ 3 files changed, 54 insertions(+), 50 deletions(-)
+
+diff --git a/client.c b/client.c
+index bdd09f9..97363a0 100644
+--- a/client.c
++++ b/client.c
+@@ -18,7 +18,6 @@
+  */
+ 
+ #include <libubox/blobmsg.h>
+-#include <ctype.h>
+ #include <errno.h>
+ #include <limits.h>
+ 
+@@ -361,41 +360,6 @@ static void client_header_complete(struct client *cl)
+ 	uh_handle_request(cl);
+ }
+ 
+-enum {
+-	ALPHA  = (1 << 0),
+-	CHAR   = (1 << 1),
+-	CTL    = (1 << 2),
+-	DIGIT  = (1 << 3),
+-	HEXDIG = (1 << 4),
+-	VCHAR  = (1 << 5),
+-	WSP    = (1 << 6),
+-	DELIM  = (1 << 7),
+-	VDELIM = DELIM | VCHAR,
+-	VALPHA = ALPHA | VCHAR,
+-	XALPHA = ALPHA | HEXDIG | VCHAR,
+-	XDIGIT = DIGIT | HEXDIG | VCHAR,
+-};
+-
+-static uint8_t chartypes[256] = {
+-/* 00..07 */ CTL,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,
+-/* 08..0f */ CTL,    WSP,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,
+-/* 10..17 */ CTL,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,
+-/* 18..1f */ CTL,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,    CTL,
+-/* 20..27 */ WSP,    VCHAR,  VDELIM, VCHAR,  VCHAR,  VCHAR,  VCHAR,  VCHAR,
+-/* 28..2f */ VDELIM, VDELIM, VCHAR,  VCHAR,  VDELIM, VCHAR,  VCHAR,  VDELIM,
+-/* 30..37 */ XDIGIT, XDIGIT, XDIGIT, XDIGIT, XDIGIT, XDIGIT, XDIGIT, XDIGIT,
+-/* 38..3f */ XDIGIT, XDIGIT, VDELIM, VDELIM, VDELIM, VDELIM, VDELIM, VDELIM,
+-/* 40..47 */ VDELIM, XALPHA, XALPHA, XALPHA, XALPHA, XALPHA, XALPHA, VALPHA,
+-/* 48..4f */ VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA,
+-/* 50..57 */ VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA,
+-/* 58..5f */ VALPHA, VALPHA, VALPHA, VDELIM, VDELIM, VDELIM, VCHAR,  VCHAR,
+-/* 60..67 */ VCHAR,  XALPHA, XALPHA, XALPHA, XALPHA, XALPHA, XALPHA, VALPHA,
+-/* 68..6f */ VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA,
+-/* 70..77 */ VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA, VALPHA,
+-/* 78..7f */ VALPHA, VALPHA, VALPHA, VDELIM, VCHAR,  VDELIM, VCHAR,  CTL,
+-/* 80..ff: no flags */
+-};
+-
+ static long
+ parse_chunksize(char *buf, char *end)
+ {
+@@ -405,9 +369,9 @@ parse_chunksize(char *buf, char *end)
+ 	for (p = buf; p < end; p++) {
+ 		int n;
+ 
+-		if (chartypes[(uint8_t)*p] & DIGIT)
++		if (chartypes[(uint8_t)*p] & CT_DIGIT)
+ 			n = *p - '0';
+-		else if (chartypes[(uint8_t)*p] & HEXDIG)
++		else if (chartypes[(uint8_t)*p] & CT_HEXDIG)
+ 			n = 10 + (*p | 32) - 'a';
+ 		else
+ 			break;
+@@ -429,11 +393,11 @@ parse_chunksize(char *buf, char *end)
+ 	/* skip optional chunk extensions (;name=value) */
+ 	while (p < end && *p == ';') {
+ 		p++;
+-		while (p < end && (chartypes[(uint8_t)*p] & (ALPHA | DIGIT)))
++		while (p < end && (chartypes[(uint8_t)*p] & (CT_ALPHA | CT_DIGIT)))
+ 			p++;
+ 		if (p < end && *p == '=') {
+ 			p++;
+-			while (p < end && (chartypes[(uint8_t)*p] & (ALPHA | DIGIT)))
++			while (p < end && (chartypes[(uint8_t)*p] & (CT_ALPHA | CT_DIGIT)))
+ 				p++;
+ 		}
+ 	}
+@@ -481,19 +445,18 @@ static void client_parse_header(struct client *cl, char *data, size_t line_len)
+ 	 * the colon must immediately follow the name. Reject malformed
+ 	 * header lines to prevent request smuggling via reverse proxies
+ 	 * that may interpret them differently. */
+-	if (!*data || isspace((unsigned char)*data)) {
++	if (!*data || uh_is_wsp(*data)) {
+ 		uh_header_error(cl, 400, "Bad Request");
+ 		return;
+ 	}
+ 
+ 	for (name = data; *name; name++) {
+-		if (isspace((unsigned char)*name) ||
+-		    (chartypes[(uint8_t)*name] & (VCHAR | DELIM)) != VCHAR) {
++		if (uh_is_wsp(*name) || !uh_is_tchar(*name)) {
+ 			uh_header_error(cl, 400, "Bad Request");
+ 			return;
+ 		}
+-		if (isupper((unsigned char)*name))
+-			*name = tolower((unsigned char)*name);
++		if (*name >= 'A' && *name <= 'Z')
++			*name += 'a' - 'A';
+ 	}
+ 
+ 	if (!strcmp(data, "expect")) {
+diff --git a/utils.c b/utils.c
+index 57d645d..1c0e1db 100644
+--- a/utils.c
++++ b/utils.c
+@@ -17,9 +17,28 @@
+  * OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+  */
+ 
+-#include <ctype.h>
+ #include "uhttpd.h"
+ 
++uint8_t chartypes[256] = {
++/* 00..07 */ 0,    0,    0,    0,    0,    0,    0,    0,
++/* 08..0f */ 0,    CT_WSP, 0,    0,    0,    0,    0,    0,
++/* 10..17 */ 0,    0,    0,    0,    0,    0,    0,    0,
++/* 18..1f */ 0,    0,    0,    0,    0,    0,    0,    0,
++/* 20..27 */ CT_WSP, CT_VCHAR, CT_VDELIM, CT_VCHAR, CT_VCHAR, CT_VCHAR, CT_VCHAR, CT_VCHAR,
++/* 28..2f */ CT_VDELIM, CT_VDELIM, CT_VCHAR, CT_VCHAR, CT_VDELIM, CT_VCHAR, CT_VCHAR, CT_VDELIM,
++/* 30..37 */ CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT,
++/* 38..3f */ CT_XDIGIT, CT_XDIGIT, CT_VDELIM, CT_VDELIM, CT_VDELIM, CT_VDELIM, CT_VDELIM, CT_VDELIM,
++/* 40..47 */ CT_VDELIM, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_VALPHA,
++/* 48..4f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA,
++/* 50..57 */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA,
++/* 58..5f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VDELIM, CT_VDELIM, CT_VDELIM, CT_VCHAR, CT_VCHAR,
++/* 60..67 */ CT_VCHAR, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_VALPHA,
++/* 68..6f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA,
++/* 70..77 */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA,
++/* 78..7f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VDELIM, CT_VCHAR, CT_VDELIM, CT_VCHAR, 0,
++/* 80..ff: no flags */
++};
++
+ bool uh_use_chunked(struct client *cl)
+ {
+ 	if (cl->request.version != UH_HTTP_VER_1_1)
+@@ -124,8 +143,8 @@ int uh_urldecode(char *buf, int blen, const char *src, int slen)
+ 		}
+ 
+ 		if (i + 2 >= slen ||
+-		    !isxdigit((unsigned char)src[i + 1]) ||
+-		    !isxdigit((unsigned char)src[i + 2]))
++		    !(chartypes[(uint8_t)src[i + 1]] & CT_HEXDIG) ||
++		    !(chartypes[(uint8_t)src[i + 2]] & CT_HEXDIG))
+ 			return -2;
+ 
+ 		buf[len++] = (char)(16 * hex(src[i+1]) + hex(src[i+2]));
+@@ -147,7 +166,7 @@ int uh_urlencode(char *buf, int blen, const char *src, int slen)
+ 
+ 	for (i = 0; (i < slen) && (len < blen); i++)
+ 	{
+-		if( isalnum((unsigned char)src[i]) || (src[i] == '-') || (src[i] == '_') ||
++		if( (chartypes[(uint8_t)src[i]] & (CT_ALPHA | CT_DIGIT)) || (src[i] == '-') || (src[i] == '_') ||
+ 		    (src[i] == '.') || (src[i] == '~') )
+ 		{
+ 			buf[len++] = src[i];
+@@ -237,7 +256,7 @@ char *uh_split_header(char *str)
+ 	*val = 0;
+ 	val++;
+ 
+-	while (isspace((unsigned char)*val))
++	while (chartypes[(uint8_t)*val] & CT_WSP)
+ 		val++;
+ 
+ 	return val;
+diff --git a/utils.h b/utils.h
+index 093deff..2c50d7d 100644
+--- a/utils.h
++++ b/utils.h
+@@ -67,6 +67,28 @@ time_t timegm (struct tm *tm);
+ #define __printf(a, b)
+ #endif
+ 
++enum { /* chartypes flags */
++	CT_ALPHA  = (1 << 0),
++	CT_DIGIT  = (1 << 3),
++	CT_HEXDIG = (1 << 4),
++	CT_VCHAR  = (1 << 5),
++	CT_WSP    = (1 << 6),
++	CT_DELIM  = (1 << 7),
++	CT_VDELIM = CT_DELIM | CT_VCHAR,
++	CT_VALPHA = CT_ALPHA | CT_VCHAR,
++	CT_XALPHA = CT_ALPHA | CT_HEXDIG | CT_VCHAR,
++	CT_XDIGIT = CT_DIGIT | CT_HEXDIG | CT_VCHAR,
++};
++
++extern uint8_t chartypes[256];
++
++/* RFC 9110 character class helpers */
++#define uh_is_tchar(c)  ((chartypes[(uint8_t)(c)] & (CT_VCHAR | CT_DELIM)) == CT_VCHAR)
++#define uh_is_wsp(c)    (chartypes[(uint8_t)(c)] & CT_WSP)
++#define uh_is_owsl(c)   (uh_is_wsp(c))   /* optional whitespace (leading) */
++#define uh_is_digit(c)  (chartypes[(uint8_t)(c)] & CT_DIGIT)
++#define uh_is_hexdig(c) (chartypes[(uint8_t)(c)] & CT_HEXDIG)
++
+ int uh_urldecode(char *buf, int blen, const char *src, int slen);
+ int uh_urlencode(char *buf, int blen, const char *src, int slen);
+ int uh_b64decode(char *buf, int blen, const void *src, int slen);

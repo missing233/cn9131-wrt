@@ -1,0 +1,42 @@
+--- a/interface.h
++++ b/interface.h
+@@ -116,6 +116,7 @@
+ 
+ 	bool available;
+ 	bool autostart;
++	bool freeing;		/* interface_do_free() in progress */
+ 	bool config_autostart;
+ 	bool device_config;
+ 	bool enabled;
+--- a/interface.c
++++ b/interface.c
+@@ -356,6 +356,11 @@
+ {
+ 	int ret;
+ 
++	/* never bring up an interface that is being removed: device events during
++	 * its teardown would set it up again and free it re-entrantly */
++	if (iface->config_state == IFC_REMOVE || iface->freeing)
++		return -1;
++
+ 	netifd_log_message(L_NOTICE, "Interface '%s' is setting up now\n", iface->name);
+ 
+ 	iface->state = IFS_SETUP;
+@@ -783,6 +788,9 @@
+ {
+ 	enum interface_config_state state = iface->config_state;
+ 
++	if (iface->freeing)	/* re-entered from interface_do_free() */
++		return;
++
+ 	iface->config_state = IFC_NORMAL;
+ 	switch(state) {
+ 	case IFC_NORMAL:
+@@ -791,6 +799,7 @@
+ 		interface_do_reload(iface);
+ 		break;
+ 	case IFC_REMOVE:
++		iface->freeing = true;
+ 		interface_do_free(iface);
+ 		return;
+ 	}

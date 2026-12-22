@@ -1,0 +1,20 @@
+--- a/interface.c
++++ b/interface.c
+@@ -443,10 +443,15 @@
+ 	iface->link_state = new_state;
+ 	interface_check_state(iface);
+ 
+-	if (new_state && interface_force_link(iface) &&
+-	    iface->state == IFS_UP && !iface->link_up_event) {
++	if (!interface_force_link(iface) || iface->state != IFS_UP)
++		return;
++
++	if (new_state && !iface->link_up_event) {
+ 		interface_event(iface, IFEV_LINK_UP);
+ 		iface->link_up_event = true;
++	} else {
++		/* force_link keeps the interface up without carrier; let interface triggers re-read it */
++		netifd_ubus_interface_notify(iface, true);
+ 	}
+ }
+ 

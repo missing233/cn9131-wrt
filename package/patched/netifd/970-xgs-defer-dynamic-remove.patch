@@ -1,0 +1,48 @@
+--- a/interface.c
++++ b/interface.c
+@@ -323,6 +323,27 @@
+ }
+ 
+ static void
++interface_dynamic_remove_cb(struct uloop_timeout *t)
++{
++	struct interface *iface = container_of(t, struct interface, remove_timer);
++
++	vlist_delete(&interfaces, &iface->node);
++}
++
++/* A dynamic interface is removed once it goes down. The teardown may run inside
++ * device event handlers that keep using iface after it returns, so remove it
++ * from the main loop instead of freeing it synchronously. */
++static void
++interface_dynamic_remove(struct interface *iface)
++{
++	if (iface->remove_timer.cb)
++		return;
++
++	iface->remove_timer.cb = interface_dynamic_remove_cb;
++	uloop_timeout_set(&iface->remove_timer, 0);
++}
++
++static void
+ __interface_set_down(struct interface *iface, bool force)
+ {
+ 	enum interface_state state = iface->state;
+@@ -331,7 +352,7 @@
+ 	case IFS_SETUP:
+ 		iface->state = IFS_TEARDOWN;
+ 		if (iface->dynamic)
+-			__set_config_state(iface, IFC_REMOVE);
++			interface_dynamic_remove(iface);
+ 
+ 		if (state == IFS_UP)
+ 			interface_event(iface, IFEV_DOWN);
+@@ -384,7 +405,7 @@
+ 		if (!iface->enabled || !link_state) {
+ 			iface->state = IFS_TEARDOWN;
+ 			if (iface->dynamic)
+-				__set_config_state(iface, IFC_REMOVE);
++				interface_dynamic_remove(iface);
+ 
+ 			interface_proto_event(iface->proto, PROTO_CMD_TEARDOWN, false);
+ 		}

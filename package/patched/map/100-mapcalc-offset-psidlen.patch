@@ -1,0 +1,12 @@
+--- a/mapcalc.c
++++ b/mapcalc.c
+@@ -318,7 +318,8 @@
+ 			psid = -1;
+ 		}
+ 
+-		if (prefix4len < 0 || prefix6len < 0 || ealen < 0 || psidlen > 16 || ealen < psidlen) {
++		if (prefix4len < 0 || prefix6len < 0 || ealen < 0 || psidlen > 16 || ealen < psidlen ||
++				offset + psidlen > 16) {
+ 			fprintf(stderr, "Skipping invalid or incomplete rule: %s\n", argv[i]);
+ 			status = 1;
+ 			continue;

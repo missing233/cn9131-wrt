@@ -1,0 +1,67 @@
+--- a/config.c
++++ b/config.c
+@@ -52,6 +52,18 @@
+ 	return cfg;
+ }
+ 
++void bridge_config_drop(const char *name)
++{
++	struct bridge_config *cfg;
++
++	cfg = avl_find_element(&bridge_config, name, cfg, node);
++	if (!cfg)
++		return;
++
++	avl_delete(&bridge_config, &cfg->node);
++	free(cfg);
++}
++
+ void bridge_config_expire(void)
+ {
+ 	struct bridge_config *cfg, *tmp;
+--- a/config.h
++++ b/config.h
+@@ -27,6 +27,7 @@
+ };
+ 
+ struct bridge_config *bridge_config_get(const char *name, bool create);
++void bridge_config_drop(const char *name);
+ void bridge_config_expire(void);
+ 
+ #endif
+--- a/ubus.c
++++ b/ubus.c
+@@ -165,15 +165,29 @@
+ 	.n_methods = ARRAY_SIZE(ustp_methods),
+ };
+ 
++/* netifd sends stp_release for a bridge it leaves to kernel STP
++ * (stp_kernel); forget its config so bridge_state declines it. */
++static void
++ubus_release_bridge_config(struct blob_attr *attr)
++{
++	struct blob_attr *tb[__BRIDGE_CONFIG_MAX];
++
++	blobmsg_parse(bridge_config_policy, __BRIDGE_CONFIG_MAX, tb,
++		      blobmsg_data(attr), blobmsg_len(attr));
++
++	if (tb[BRIDGE_CONFIG_NAME])
++		bridge_config_drop(blobmsg_get_string(tb[BRIDGE_CONFIG_NAME]));
++}
++
+ static int
+ netifd_device_cb(struct ubus_context *ctx, struct ubus_object *obj,
+ 		 struct ubus_request_data *req, const char *method,
+ 		 struct blob_attr *msg)
+ {
+-	if (strcmp(method, "stp_init") != 0)
+-		return 0;
+-
+-	ubus_set_bridge_config(msg);
++	if (!strcmp(method, "stp_init"))
++		ubus_set_bridge_config(msg);
++	else if (!strcmp(method, "stp_release"))
++		ubus_release_bridge_config(msg);
+ 
+ 	return 0;
+ }

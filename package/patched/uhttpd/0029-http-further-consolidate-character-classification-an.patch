@@ -1,0 +1,164 @@
+From beb5ee9907a9f9492dfcb3e2ca8f26391c16d96b Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Fri, 24 Jul 2026 11:14:17 +0200
+Subject: [PATCH 29/34] http: further consolidate character classification and
+ header parsing
+
+Wire the already-added uh_is_digit()/uh_is_hexdig() helpers into
+parse_chunksize() instead of leaving them unused, and drop
+uh_is_owsl(), a same-semantics alias of uh_is_wsp() with a misleading
+"leading" qualifier. Add a CT_CTL bit to the shared chartypes table so
+control characters are distinguishable from unclassified bytes, and
+renumber the flags to close the gap this leaves in the bit assignment.
+
+client_parse_header() rescanned the header name twice: once for a
+leading-whitespace check before the loop, and again inside the loop.
+Whitespace bytes never carry the VCHAR bit, so !uh_is_tchar() already
+rejects them; the standalone whitespace check was redundant and is
+removed, leaving one pass over the name that validates and lowercases
+it together.
+
+Also validate header field-values against embedded control characters
+(e.g. a bare CR or LF not part of the line terminator), using the new
+CT_CTL bit. RFC 9110 field-content only permits VCHAR/obs-text plus
+SP/HTAB; since header lines are currently located via strstr() for a
+literal "\r\n", a lone CR or LF embedded in a value would previously
+pass through unchecked. A reverse proxy that treats a bare LF as a
+line terminator while uhttpd does not could use this to smuggle an
+extra header or request past this parser, so such values are now
+rejected with 400.
+
+Signed-off-by: Jo-Philipp Wich <jo@mein.io>
+---
+ client.c | 30 ++++++++++++++++++++++--------
+ utils.c  | 10 +++++-----
+ utils.h  | 13 +++++++------
+ 3 files changed, 34 insertions(+), 19 deletions(-)
+
+diff --git a/client.c b/client.c
+index 97363a0..134efea 100644
+--- a/client.c
++++ b/client.c
+@@ -369,9 +369,9 @@ parse_chunksize(char *buf, char *end)
+ 	for (p = buf; p < end; p++) {
+ 		int n;
+ 
+-		if (chartypes[(uint8_t)*p] & CT_DIGIT)
++		if (uh_is_digit(*p))
+ 			n = *p - '0';
+-		else if (chartypes[(uint8_t)*p] & CT_HEXDIG)
++		else if (uh_is_hexdig(*p))
+ 			n = 10 + (*p | 32) - 'a';
+ 		else
+ 			break;
+@@ -414,6 +414,7 @@ static void client_parse_header(struct client *cl, char *data, size_t line_len)
+ 	char *err;
+ 	char *name;
+ 	char *val;
++	char *p;
+ 
+ 	if (!*data) {
+ 		uloop_timeout_cancel(&cl->timeout);
+@@ -441,17 +442,18 @@ static void client_parse_header(struct client *cl, char *data, size_t line_len)
+ 	}
+ 
+ 	/* RFC 9110: header field names must be non-empty tokens of
+-	 * TCHAR characters with no leading/trailing whitespace and
+-	 * the colon must immediately follow the name. Reject malformed
+-	 * header lines to prevent request smuggling via reverse proxies
+-	 * that may interpret them differently. */
+-	if (!*data || uh_is_wsp(*data)) {
++	 * TCHAR characters, which already excludes whitespace (SP/HTAB
++	 * carry no VCHAR bit and so fail uh_is_tchar()) and the colon
++	 * must immediately follow the name. Reject malformed header
++	 * lines to prevent request smuggling via reverse proxies that
++	 * may interpret them differently. */
++	if (!*data) {
+ 		uh_header_error(cl, 400, "Bad Request");
+ 		return;
+ 	}
+ 
+ 	for (name = data; *name; name++) {
+-		if (uh_is_wsp(*name) || !uh_is_tchar(*name)) {
++		if (!uh_is_tchar(*name)) {
+ 			uh_header_error(cl, 400, "Bad Request");
+ 			return;
+ 		}
+@@ -459,6 +461,18 @@ static void client_parse_header(struct client *cl, char *data, size_t line_len)
+ 			*name += 'a' - 'A';
+ 	}
+ 
++	/* RFC 9110 field-content only permits VCHAR/obs-text plus SP and
++	 * HTAB; reject embedded control characters (e.g. a bare CR or LF
++	 * not part of the line terminator) so a value cannot be used to
++	 * smuggle an extra header/request past this parser into one that
++	 * treats a lone CR or LF as a line break. */
++	for (p = val; *p; p++) {
++		if (uh_is_ctl(*p)) {
++			uh_header_error(cl, 400, "Bad Request");
++			return;
++		}
++	}
++
+ 	if (!strcmp(data, "expect")) {
+ 		if (!strcasecmp(val, "100-continue"))
+ 			r->expect_cont = true;
+diff --git a/utils.c b/utils.c
+index 1c0e1db..9a5cab7 100644
+--- a/utils.c
++++ b/utils.c
+@@ -20,10 +20,10 @@
+ #include "uhttpd.h"
+ 
+ uint8_t chartypes[256] = {
+-/* 00..07 */ 0,    0,    0,    0,    0,    0,    0,    0,
+-/* 08..0f */ 0,    CT_WSP, 0,    0,    0,    0,    0,    0,
+-/* 10..17 */ 0,    0,    0,    0,    0,    0,    0,    0,
+-/* 18..1f */ 0,    0,    0,    0,    0,    0,    0,    0,
++/* 00..07 */ CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL,
++/* 08..0f */ CT_CTL, CT_WSP, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL,
++/* 10..17 */ CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL,
++/* 18..1f */ CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL, CT_CTL,
+ /* 20..27 */ CT_WSP, CT_VCHAR, CT_VDELIM, CT_VCHAR, CT_VCHAR, CT_VCHAR, CT_VCHAR, CT_VCHAR,
+ /* 28..2f */ CT_VDELIM, CT_VDELIM, CT_VCHAR, CT_VCHAR, CT_VDELIM, CT_VCHAR, CT_VCHAR, CT_VDELIM,
+ /* 30..37 */ CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT, CT_XDIGIT,
+@@ -35,7 +35,7 @@ uint8_t chartypes[256] = {
+ /* 60..67 */ CT_VCHAR, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_XALPHA, CT_VALPHA,
+ /* 68..6f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA,
+ /* 70..77 */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VALPHA,
+-/* 78..7f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VDELIM, CT_VCHAR, CT_VDELIM, CT_VCHAR, 0,
++/* 78..7f */ CT_VALPHA, CT_VALPHA, CT_VALPHA, CT_VDELIM, CT_VCHAR, CT_VDELIM, CT_VCHAR, CT_CTL,
+ /* 80..ff: no flags */
+ };
+ 
+diff --git a/utils.h b/utils.h
+index 2c50d7d..94b8339 100644
+--- a/utils.h
++++ b/utils.h
+@@ -69,11 +69,12 @@ time_t timegm (struct tm *tm);
+ 
+ enum { /* chartypes flags */
+ 	CT_ALPHA  = (1 << 0),
+-	CT_DIGIT  = (1 << 3),
+-	CT_HEXDIG = (1 << 4),
+-	CT_VCHAR  = (1 << 5),
+-	CT_WSP    = (1 << 6),
+-	CT_DELIM  = (1 << 7),
++	CT_CTL    = (1 << 1),
++	CT_DIGIT  = (1 << 2),
++	CT_HEXDIG = (1 << 3),
++	CT_VCHAR  = (1 << 4),
++	CT_WSP    = (1 << 5),
++	CT_DELIM  = (1 << 6),
+ 	CT_VDELIM = CT_DELIM | CT_VCHAR,
+ 	CT_VALPHA = CT_ALPHA | CT_VCHAR,
+ 	CT_XALPHA = CT_ALPHA | CT_HEXDIG | CT_VCHAR,
+@@ -85,7 +86,7 @@ extern uint8_t chartypes[256];
+ /* RFC 9110 character class helpers */
+ #define uh_is_tchar(c)  ((chartypes[(uint8_t)(c)] & (CT_VCHAR | CT_DELIM)) == CT_VCHAR)
+ #define uh_is_wsp(c)    (chartypes[(uint8_t)(c)] & CT_WSP)
+-#define uh_is_owsl(c)   (uh_is_wsp(c))   /* optional whitespace (leading) */
++#define uh_is_ctl(c)    (chartypes[(uint8_t)(c)] & CT_CTL)
+ #define uh_is_digit(c)  (chartypes[(uint8_t)(c)] & CT_DIGIT)
+ #define uh_is_hexdig(c) (chartypes[(uint8_t)(c)] & CT_HEXDIG)
+ 

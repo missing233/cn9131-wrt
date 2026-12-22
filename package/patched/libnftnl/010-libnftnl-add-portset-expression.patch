@@ -1,0 +1,342 @@
+libnftnl: add the portset expression
+
+Source NAT to one IPv4 address and a set of ports (nft_portset.ko).
+The set travels as groups of equally long, equally spaced port ranges
+(NFTNL_EXPR_PORTSET_GROUPS: first, last, step, count per group).
+include/linux/netfilter/nft_portset.h is a copy of kmod/nft_portset/nft_portset.h.
+
+  include/libnftnl/expr.h               |   7 +
+  include/linux/netfilter/nft_portset.h |  43 +++++
+  src/Makefile.am                       |   1 +
+  src/expr/portset.c                    | 235 ++++++++++++++++++++++++++
+  src/expr_ops.c                        |   2 +
+  5 files changed, 288 insertions(+)
+
+--- a/include/libnftnl/expr.h
++++ b/include/libnftnl/expr.h
+@@ -278,6 +278,13 @@ enum {
+ 	__NFTNL_EXPR_FULLCONE_MAX
+ };
+ 
++/* NFTNL_EXPR_PORTSET_GROUPS: uint16_t first, last, step, count per group (linux/netfilter/nft_portset.h) */
++enum {
++	NFTNL_EXPR_PORTSET_ADDR		= NFTNL_EXPR_BASE,
++	NFTNL_EXPR_PORTSET_GROUPS,
++	__NFTNL_EXPR_PORTSET_MAX
++};
++
+ enum {
+ 	NFTNL_EXPR_REDIR_REG_PROTO_MIN	= NFTNL_EXPR_BASE,
+ 	NFTNL_EXPR_REDIR_REG_PROTO_MAX,
+--- /dev/null
++++ b/include/linux/netfilter/nft_portset.h
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _NFT_PORTSET_H
++#define _NFT_PORTSET_H
++
++/*
++ * Keeps a rule notification within NLMSG_GOODSIZE (3776 bytes with 4 KiB pages):
++ * the expression takes at most 32 + 36 * 32 = 1184 bytes.
++ */
++#define NFT_PORTSET_GROUPS_MAX	32
++
++/**
++ * enum nft_portset_attributes - nf_tables portset expression attributes
++ *
++ * @NFTA_PORTSET_ADDR: IPv4 address to map the source to (NLA_BE32)
++ * @NFTA_PORTSET_PORTS: 1 to NFT_PORTSET_GROUPS_MAX groups (NLA_NESTED: NFTA_LIST_ELEM of nft_portset_group_attributes)
++ */
++enum nft_portset_attributes {
++	NFTA_PORTSET_UNSPEC,
++	NFTA_PORTSET_ADDR,
++	NFTA_PORTSET_PORTS,
++	__NFTA_PORTSET_MAX
++};
++#define NFTA_PORTSET_MAX	(__NFTA_PORTSET_MAX - 1)
++
++/**
++ * enum nft_portset_group_attributes - COUNT ranges [FIRST + i * STEP, LAST + i * STEP], i = 0 .. COUNT - 1
++ *
++ * @NFTA_PORTSET_GROUP_FIRST: first port of the first range (NLA_BE16); ICMP uses the echo id
++ * @NFTA_PORTSET_GROUP_LAST: last port of the first range (NLA_BE16), not below FIRST
++ * @NFTA_PORTSET_GROUP_STEP: distance between range starts (NLA_BE16), above LAST - FIRST unless COUNT is 1
++ * @NFTA_PORTSET_GROUP_COUNT: number of ranges (NLA_BE16), at least 1; the last range ends at 65535 or below
++ */
++enum nft_portset_group_attributes {
++	NFTA_PORTSET_GROUP_UNSPEC,
++	NFTA_PORTSET_GROUP_FIRST,
++	NFTA_PORTSET_GROUP_LAST,
++	NFTA_PORTSET_GROUP_STEP,
++	NFTA_PORTSET_GROUP_COUNT,
++	__NFTA_PORTSET_GROUP_MAX
++};
++#define NFTA_PORTSET_GROUP_MAX	(__NFTA_PORTSET_GROUP_MAX - 1)
++
++#endif
+--- a/src/Makefile.am
++++ b/src/Makefile.am
+@@ -56,6 +56,7 @@ libnftnl_la_SOURCES = utils.c		\
+ 		      expr/tunnel.c	\
+ 		      expr/masq.c	\
+ 		      expr/fullcone.c	\
++		      expr/portset.c	\
+ 		      expr/redir.c	\
+ 		      expr/hash.c	\
+ 		      expr/socket.c	\
+--- /dev/null
++++ b/src/expr/portset.c
+@@ -0,0 +1,235 @@
++/*
++ * This program is free software; you can redistribute it and/or modify
++ * it under the terms of the GNU General Public License as published
++ * by the Free Software Foundation; either version 2 of the License, or
++ * (at your option) any later version.
++ */
++
++#include <stdio.h>
++#include <stdint.h>
++#include <string.h>
++#include <arpa/inet.h>
++#include <errno.h>
++
++#include <linux/netfilter/nf_tables.h>
++#include <linux/netfilter/nft_portset.h>
++
++#include "internal.h"
++#include <libmnl/libmnl.h>
++#include <libnftnl/expr.h>
++#include <libnftnl/rule.h>
++
++/* NFTNL_EXPR_PORTSET_GROUPS: uint16_t first, last, step, count per group, host byte order */
++#define PORTSET_GROUP_LEN	(4 * sizeof(uint16_t))
++
++struct nftnl_expr_portset {
++	uint32_t	addr;	/* network byte order */
++	uint32_t	ngroups;
++	uint16_t	groups[NFT_PORTSET_GROUPS_MAX][4];
++};
++
++static int
++nftnl_expr_portset_set(struct nftnl_expr *e, uint16_t type,
++		       const void *data, uint32_t data_len)
++{
++	struct nftnl_expr_portset *portset = nftnl_expr_data(e);
++
++	switch (type) {
++	case NFTNL_EXPR_PORTSET_ADDR:
++		memcpy(&portset->addr, data, data_len);
++		break;
++	case NFTNL_EXPR_PORTSET_GROUPS:
++		if (!data_len || data_len % PORTSET_GROUP_LEN)
++			return -1;
++		memcpy(portset->groups, data, data_len);
++		portset->ngroups = data_len / PORTSET_GROUP_LEN;
++		break;
++	}
++	return 0;
++}
++
++static const void *
++nftnl_expr_portset_get(const struct nftnl_expr *e, uint16_t type,
++		       uint32_t *data_len)
++{
++	struct nftnl_expr_portset *portset = nftnl_expr_data(e);
++
++	switch (type) {
++	case NFTNL_EXPR_PORTSET_ADDR:
++		*data_len = sizeof(portset->addr);
++		return &portset->addr;
++	case NFTNL_EXPR_PORTSET_GROUPS:
++		*data_len = portset->ngroups * PORTSET_GROUP_LEN;
++		return portset->groups;
++	}
++	return NULL;
++}
++
++static int nftnl_expr_portset_cb(const struct nlattr *attr, void *data)
++{
++	const struct nlattr **tb = data;
++	int type = mnl_attr_get_type(attr);
++
++	if (mnl_attr_type_valid(attr, NFTA_PORTSET_MAX) < 0)
++		return MNL_CB_OK;
++
++	switch (type) {
++	case NFTA_PORTSET_ADDR:
++		if (mnl_attr_validate(attr, MNL_TYPE_U32) < 0)
++			return MNL_CB_ERROR;
++		break;
++	case NFTA_PORTSET_PORTS:
++		if (mnl_attr_validate(attr, MNL_TYPE_NESTED) < 0)
++			return MNL_CB_ERROR;
++		break;
++	}
++
++	tb[type] = attr;
++	return MNL_CB_OK;
++}
++
++static int nftnl_expr_portset_group_cb(const struct nlattr *attr, void *data)
++{
++	const struct nlattr **tb = data;
++	int type = mnl_attr_get_type(attr);
++
++	if (mnl_attr_type_valid(attr, NFTA_PORTSET_GROUP_MAX) < 0)
++		return MNL_CB_OK;
++	if (mnl_attr_validate(attr, MNL_TYPE_U16) < 0)
++		return MNL_CB_ERROR;
++
++	tb[type] = attr;
++	return MNL_CB_OK;
++}
++
++static void
++nftnl_expr_portset_build(struct nlmsghdr *nlh, const struct nftnl_expr *e)
++{
++	struct nftnl_expr_portset *portset = nftnl_expr_data(e);
++	struct nlattr *list, *elem;
++	uint32_t i, k;
++
++	if (e->flags & (1 << NFTNL_EXPR_PORTSET_ADDR))
++		mnl_attr_put_u32(nlh, NFTA_PORTSET_ADDR, portset->addr);
++	if (!(e->flags & (1 << NFTNL_EXPR_PORTSET_GROUPS)))
++		return;
++
++	list = mnl_attr_nest_start(nlh, NFTA_PORTSET_PORTS);
++	for (i = 0; i < portset->ngroups; i++) {
++		elem = mnl_attr_nest_start(nlh, NFTA_LIST_ELEM);
++		for (k = 0; k < 4; k++)
++			mnl_attr_put_u16(nlh, NFTA_PORTSET_GROUP_FIRST + k,
++					 htons(portset->groups[i][k]));
++		mnl_attr_nest_end(nlh, elem);
++	}
++	mnl_attr_nest_end(nlh, list);
++}
++
++/* the kernel's rule for a group (nft_portset.h): ranges in order, apart, ending at 65535 or below */
++static int portset_group_ok(const uint16_t *g)
++{
++	return g[3] && g[0] <= g[1] && (g[3] == 1 || g[2] > g[1] - g[0]) &&
++	       g[1] + (uint32_t)(g[3] - 1) * g[2] <= 65535;
++}
++
++static int
++nftnl_expr_portset_parse(struct nftnl_expr *e, struct nlattr *attr)
++{
++	struct nftnl_expr_portset *portset = nftnl_expr_data(e);
++	struct nlattr *tb[NFTA_PORTSET_MAX + 1] = {};
++	struct nlattr *elem;
++	uint32_t n = 0, k;
++
++	if (mnl_attr_parse_nested(attr, nftnl_expr_portset_cb, tb) < 0)
++		return -1;
++
++	if (tb[NFTA_PORTSET_ADDR]) {
++		portset->addr = mnl_attr_get_u32(tb[NFTA_PORTSET_ADDR]);
++		e->flags |= (1 << NFTNL_EXPR_PORTSET_ADDR);
++	}
++	if (!tb[NFTA_PORTSET_PORTS])
++		return 0;
++
++	mnl_attr_for_each_nested(elem, tb[NFTA_PORTSET_PORTS]) {
++		struct nlattr *gtb[NFTA_PORTSET_GROUP_MAX + 1] = {};
++
++		if (mnl_attr_get_type(elem) != NFTA_LIST_ELEM ||
++		    n == NFT_PORTSET_GROUPS_MAX ||
++		    mnl_attr_parse_nested(elem, nftnl_expr_portset_group_cb, gtb) < 0)
++			goto err;
++		for (k = 0; k < 4; k++) {
++			if (!gtb[NFTA_PORTSET_GROUP_FIRST + k])
++				goto err;
++			portset->groups[n][k] = ntohs(mnl_attr_get_u16(gtb[NFTA_PORTSET_GROUP_FIRST + k]));
++		}
++		if (!portset_group_ok(portset->groups[n]))
++			goto err;
++		n++;
++	}
++	if (!n)
++		goto err;
++	portset->ngroups = n;
++	e->flags |= (1 << NFTNL_EXPR_PORTSET_GROUPS);
++	return 0;
++err:
++	errno = EINVAL;
++	return -1;
++}
++
++/* "first[-last][+step x count]" per group */
++static int nftnl_expr_portset_snprintf(char *buf, size_t remain,
++				       uint32_t flags, const struct nftnl_expr *e)
++{
++	struct nftnl_expr_portset *portset = nftnl_expr_data(e);
++	char addr[INET_ADDRSTRLEN];
++	const char *sep = "";
++	int offset = 0, ret;
++	const uint16_t *g;
++	uint32_t i;
++
++	if (e->flags & (1 << NFTNL_EXPR_PORTSET_ADDR)) {
++		inet_ntop(AF_INET, &portset->addr, addr, sizeof(addr));
++		ret = snprintf(buf + offset, remain, "addr %s ", addr);
++		SNPRINTF_BUFFER_SIZE(ret, remain, offset);
++	}
++	if (!(e->flags & (1 << NFTNL_EXPR_PORTSET_GROUPS)))
++		return offset;
++
++	ret = snprintf(buf + offset, remain, "ports ");
++	SNPRINTF_BUFFER_SIZE(ret, remain, offset);
++	for (i = 0; i < portset->ngroups; i++) {
++		g = portset->groups[i];
++		ret = snprintf(buf + offset, remain, "%s%u", sep, g[0]);
++		SNPRINTF_BUFFER_SIZE(ret, remain, offset);
++		if (g[1] != g[0]) {
++			ret = snprintf(buf + offset, remain, "-%u", g[1]);
++			SNPRINTF_BUFFER_SIZE(ret, remain, offset);
++		}
++		if (g[3] > 1) {
++			ret = snprintf(buf + offset, remain, "+%ux%u", g[2], g[3]);
++			SNPRINTF_BUFFER_SIZE(ret, remain, offset);
++		}
++		sep = ",";
++	}
++	ret = snprintf(buf + offset, remain, " ");
++	SNPRINTF_BUFFER_SIZE(ret, remain, offset);
++
++	return offset;
++}
++
++static struct attr_policy portset_attr_policy[__NFTNL_EXPR_PORTSET_MAX] = {
++	[NFTNL_EXPR_PORTSET_ADDR]   = { .maxlen = sizeof(uint32_t) },
++	[NFTNL_EXPR_PORTSET_GROUPS] = { .maxlen = NFT_PORTSET_GROUPS_MAX * PORTSET_GROUP_LEN },
++};
++
++struct expr_ops expr_ops_portset = {
++	.name		= "portset",
++	.alloc_len	= sizeof(struct nftnl_expr_portset),
++	.nftnl_max_attr	= __NFTNL_EXPR_PORTSET_MAX - 1,
++	.attr_policy	= portset_attr_policy,
++	.set		= nftnl_expr_portset_set,
++	.get		= nftnl_expr_portset_get,
++	.parse		= nftnl_expr_portset_parse,
++	.build		= nftnl_expr_portset_build,
++	.output		= nftnl_expr_portset_snprintf,
++};
+--- a/src/expr_ops.c
++++ b/src/expr_ops.c
+@@ -21,6 +21,7 @@ extern struct expr_ops expr_ops_log;
+ extern struct expr_ops expr_ops_lookup;
+ extern struct expr_ops expr_ops_masq;
+ extern struct expr_ops expr_ops_fullcone;
++extern struct expr_ops expr_ops_portset;
+ extern struct expr_ops expr_ops_match;
+ extern struct expr_ops expr_ops_meta;
+ extern struct expr_ops expr_ops_ng;
+@@ -67,6 +68,7 @@ static struct expr_ops *expr_ops[] = {
+ 	&expr_ops_lookup,
+ 	&expr_ops_masq,
+ 	&expr_ops_fullcone,
++	&expr_ops_portset,
+ 	&expr_ops_match,
+ 	&expr_ops_meta,
+ 	&expr_ops_ng,

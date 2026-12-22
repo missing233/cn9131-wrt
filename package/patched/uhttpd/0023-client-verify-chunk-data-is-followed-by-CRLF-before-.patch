@@ -1,0 +1,52 @@
+From 6c5b350a2ef99e1e24cabfabdb2f1e2711da630d Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Wed, 22 Jul 2026 00:06:52 +0200
+Subject: [PATCH 23/34] client: verify chunk data is followed by CRLF before
+ resyncing
+
+client_poll_post_data() blindly skipped two bytes after each chunk's
+body, assuming them to be the trailing CRLF, without ever checking
+their actual value. A peer could place arbitrary bytes there and the
+parser would still resync on them as if they were the separator,
+leading to ambiguous framing of the chunked body (the class of issue
+described in the "funky chunks" HTTP request smuggling writeup).
+
+Explicitly verify that the two bytes are '\r\n' before treating them
+as the chunk trailer; on mismatch, tear down the chunked transfer
+state and close the connection instead of silently continuing to
+parse from an unverified offset.
+
+Signed-off-by: Jo-Philipp Wich <jo@mein.io>
+---
+ client.c | 17 ++++++++++++++++-
+ 1 file changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/client.c b/client.c
+index 44b8260..9f54d00 100644
+--- a/client.c
++++ b/client.c
+@@ -504,8 +504,23 @@ void client_poll_post_data(struct client *cl)
+ 		if (!r->transfer_chunked)
+ 			break;
+ 
+-		if (r->transfer_chunked > 1)
++		if (r->transfer_chunked > 1) {
++			if (len < 2)
++				break;
++
++			/* the chunk data must be followed by a literal CRLF;
++			 * anything else means the framing is ambiguous, so
++			 * bail out and close the connection instead of
++			 * silently resyncing on unrelated bytes */
++			if (buf[0] != '\r' || buf[1] != '\n') {
++				r->content_length = 0;
++				r->transfer_chunked = 0;
++				r->connection_close = true;
++				break;
++			}
++
+ 			offset = 2;
++		}
+ 
+ 		sep = strstr(buf + offset, "\r\n");
+ 		if (!sep)

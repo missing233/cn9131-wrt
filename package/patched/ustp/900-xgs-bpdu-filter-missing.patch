@@ -1,0 +1,33 @@
+diff -ruN a/bridge_track.c b/bridge_track.c
+--- a/bridge_track.c
++++ b/bridge_track.c
+@@ -263,7 +263,7 @@
+             changed = true;
+         }
+ 
+-	bpdu_filter = get_bpdu_filter(prt->sysdeps.name);
++	bpdu_filter = get_bpdu_filter(prt->sysdeps.name) > 0;
+ 	if (bpdu_filter != prt->bpduFilterPort) {
+ 	    CIST_PortConfig cfg = {
+ 		    .bpdu_filter_port = bpdu_filter,
+diff -ruN a/netif_utils.c b/netif_utils.c
+--- a/netif_utils.c
++++ b/netif_utils.c
+@@ -172,9 +172,16 @@
+     return res;
+ }
+ 
++/* bpdu_filter exists only with the OpenWrt bridge patch; a missing
++ * attribute means no filtering, not an error. */
+ int get_bpdu_filter(char *if_name)
+ {
+-	return get_port_file(if_name, "bpdu_filter");
++	char path[32 + IFNAMSIZ];
++
++	snprintf(path, sizeof(path), SYSFS_CLASS_NET "/%s/brport/bpdu_filter", if_name);
++	if (access(path, R_OK) != 0)
++		return 0;
++	return get_port_file(if_name, "bpdu_filter") > 0;
+ }
+ 
+ int get_bridge_portno(char *if_name)

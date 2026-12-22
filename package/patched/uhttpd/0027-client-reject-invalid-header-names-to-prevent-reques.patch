@@ -1,0 +1,56 @@
+From e358cf1d1589a347e14619b15b79320701cc7702 Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Fri, 24 Jul 2026 10:26:47 +0200
+Subject: [PATCH 27/34] client: reject invalid header names to prevent request
+ smuggling
+
+RFC 9110 dictates that header field names must be non-empty tokens of
+TCHAR characters with no leading/trailing whitespace, and the colon
+must immediately follow the name. Previously uhttpd accepted empty
+header names (e.g. ":value"), names with whitespace, and names
+containing invalid characters.
+
+Some reverse proxies treat "\r\n:\r\n" as end-of-headers but
+forward it as-is, enabling request smuggling when the backend accepts
+the empty name.
+
+Validate header names using the chartypes table: a valid TCHAR is any
+character with the VCHAR bit set but not the DELIM bit.
+
+Fixes: https://github.com/openwrt/uhttpd/issues/5
+Signed-off-by: Jo-Philipp Wich <jo@mein.io>
+---
+ client.c | 18 +++++++++++++++++-
+ 1 file changed, 17 insertions(+), 1 deletion(-)
+
+diff --git a/client.c b/client.c
+index 1926817..bdd09f9 100644
+--- a/client.c
++++ b/client.c
+@@ -476,9 +476,25 @@ static void client_parse_header(struct client *cl, char *data, size_t line_len)
+ 		return;
+ 	}
+ 
+-	for (name = data; *name; name++)
++	/* RFC 9110: header field names must be non-empty tokens of
++	 * TCHAR characters with no leading/trailing whitespace and
++	 * the colon must immediately follow the name. Reject malformed
++	 * header lines to prevent request smuggling via reverse proxies
++	 * that may interpret them differently. */
++	if (!*data || isspace((unsigned char)*data)) {
++		uh_header_error(cl, 400, "Bad Request");
++		return;
++	}
++
++	for (name = data; *name; name++) {
++		if (isspace((unsigned char)*name) ||
++		    (chartypes[(uint8_t)*name] & (VCHAR | DELIM)) != VCHAR) {
++			uh_header_error(cl, 400, "Bad Request");
++			return;
++		}
+ 		if (isupper((unsigned char)*name))
+ 			*name = tolower((unsigned char)*name);
++	}
+ 
+ 	if (!strcmp(data, "expect")) {
+ 		if (!strcasecmp(val, "100-continue"))

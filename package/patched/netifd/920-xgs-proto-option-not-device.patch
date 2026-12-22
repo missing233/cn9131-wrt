@@ -1,0 +1,112 @@
+--- a/config.c
++++ b/config.c
+@@ -157,6 +157,21 @@
+ 	return 0;
+ }
+ 
++/* a device attribute the protocol also declares is a protocol option, not device configuration */
++static bool
++config_iface_has_device_option(struct interface *iface, struct uci_section *s)
++{
++	const struct uci_blob_param_list *p = simple_device_type.config_params;
++	int i;
++
++	for (i = 0; i < p->n_params; i++)
++		if (uci_lookup_option(uci_ctx, s, p->params[i].name) &&
++		    !interface_proto_owns_option(iface, p->params[i].name))
++			return true;
++
++	return false;
++}
++
+ static void
+ config_parse_interface(struct uci_section *s, bool alias)
+ {
+@@ -195,7 +210,7 @@
+ 		uci_to_blob(&b, s, iface->proto_handler->config_params);
+ 
+ 	if (!bridge && uci_to_blob(&b, s, simple_device_type.config_params))
+-		iface->device_config = true;
++		iface->device_config = config_iface_has_device_option(iface, s);
+ 
+ 	config = blob_memdup(b.head);
+ 	if (!config)
+--- a/interface.c
++++ b/interface.c
+@@ -626,9 +626,44 @@
+ 	}
+ }
+ 
++/*
++ * An interface section doubles as configuration of its (default-config)
++ * device. An option the protocol also declares is the protocol's own setting
++ * (pppoe: "ipv6" is IPv6CP, "mtu" the PPP MTU) and is not applied to the
++ * device.
++ */
++static bool
++param_list_has(const struct uci_blob_param_list *p, const char *name)
++{
++	int i;
++
++	if (!p)
++		return false;
++
++	for (i = 0; i < p->n_params; i++)
++		if (p->params[i].name && !strcmp(p->params[i].name, name))
++			return true;
++
++	for (i = 0; i < p->n_next; i++)
++		if (param_list_has(p->next[i], name))
++			return true;
++
++	return false;
++}
++
++bool
++interface_proto_owns_option(const struct interface *iface, const char *name)
++{
++	return iface->proto_handler &&
++	       param_list_has(iface->proto_handler->config_params, name);
++}
++
+ static void
+ interface_set_device_config(struct interface *iface, struct device *dev)
+ {
++	static struct blob_buf devb;
++	struct blob_attr *config = iface->config;
++
+ 	if (!dev || !dev->default_config)
+ 		return;
+ 
+@@ -636,9 +671,20 @@
+ 	    (!dev->iface_config || dev->config_iface != iface))
+ 		return;
+ 
++	if (config && iface->proto_handler && iface->proto_handler->config_params) {
++		struct blob_attr *cur;
++		size_t rem;
++
++		blob_buf_init(&devb, 0);
++		blob_for_each_attr(cur, config, rem)
++			if (!interface_proto_owns_option(iface, blobmsg_name(cur)))
++				blob_put_raw(&devb, cur, blob_pad_len(cur));
++		config = devb.head;
++	}
++
+ 	dev->config_iface = iface;
+ 	dev->iface_config = iface->device_config;
+-	device_apply_config(dev, dev->type, iface->config);
++	device_apply_config(dev, dev->type, config);
+ }
+ 
+ static void
+--- a/interface.h
++++ b/interface.h
+@@ -194,6 +194,7 @@
+ struct interface *interface_alloc(const char *name, struct blob_attr *config, bool dynamic);
+ 
+ bool interface_add(struct interface *iface, struct blob_attr *config);
++bool interface_proto_owns_option(const struct interface *iface, const char *name);
+ bool interface_add_alias(struct interface *iface, struct blob_attr *config);
+ 
+ void interface_set_proto_state(struct interface *iface, struct interface_proto_state *state);

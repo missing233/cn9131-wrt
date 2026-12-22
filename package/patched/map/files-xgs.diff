@@ -1,0 +1,134 @@
+--- a/package/network/ipv6/map/files/map.sh
++++ b/package/network/ipv6/map/files/map.sh
+@@ -20,6 +20,36 @@
+ 	init_proto "$@"
+ }
+ 
++# Shared with /etc/hotplug.d/iface/50-map: both work on the interface options in the caller's scope.
++map_rule() {
++	# Compatibility with older config: use $type if $maptype is missing
++	[ -z "$maptype" ] && maptype="$type"
++	[ -z "$maptype" ] && maptype="map-e"
++	[ -z "$ip4prefixlen" ] && ip4prefixlen=32
++	[ -n "$rule" ] && return
++
++	rule="type=$maptype,ipv6prefix=$ip6prefix,prefix6len=$ip6prefixlen,ipv4prefix=$ipaddr,prefix4len=$ip4prefixlen"
++	[ -n "$psid" ] && rule="$rule,psid=$psid"
++	[ -n "$psidlen" ] && rule="$rule,psidlen=$psidlen"
++	[ -n "$offset" ] && rule="$rule,offset=$offset"
++	[ -n "$ealen" ] && rule="$rule,ealen=$ealen"
++	if [ "$maptype" = "map-t" ]; then
++		rule="$rule,dmr=$peeraddr"
++	else
++		rule="$rule,br=$peeraddr"
++	fi
++}
++
++map_calc() {
++	LEGACY="$legacymap" mapcalc ${tunlink:-\*} $rule
++}
++
++# No matching prefix yet: a proto task that only waits keeps the interface pending, where netifd neither
++# tears it down nor retries; 50-map restarts it once the tunlink prefixes match, ifdown ends the wait.
++map_wait() {
++	proto_run_command "$1" sleep 2147483647
++}
++
+ proto_map_setup() {
+ 	local cfg="$1"
+ 	local iface="$2"
+@@ -31,35 +61,18 @@
+ 	json_get_vars rule ipaddr ip4prefixlen ip6prefix ip6prefixlen peeraddr ealen psidlen psid offset
+ 
+ 	[ "$zone" = "-" ] && zone=""
++	map_rule
+ 
+-	# Compatibility with older config: use $type if $maptype is missing
+-	[ -z "$maptype" ] && maptype="$type"
+-	[ -z "$maptype" ] && maptype="map-e"
+-	[ -z "$ip4prefixlen" ] && ip4prefixlen=32
+-
+ 	( proto_add_host_dependency "$cfg" "::" "$tunlink" )
+ 
+ 	# fixme: handle RA/DHCPv6 address race for LW
+ 	[ "$maptype" = lw4o6 ] && sleep 5
+ 
+-	if [ -z "$rule" ]; then
+-		rule="type=$maptype,ipv6prefix=$ip6prefix,prefix6len=$ip6prefixlen,ipv4prefix=$ipaddr,prefix4len=$ip4prefixlen"
+-		[ -n "$psid" ] && rule="$rule,psid=$psid"
+-		[ -n "$psidlen" ] && rule="$rule,psidlen=$psidlen"
+-		[ -n "$offset" ] && rule="$rule,offset=$offset"
+-		[ -n "$ealen" ] && rule="$rule,ealen=$ealen"
+-		if [ "$maptype" = "map-t" ]; then
+-			rule="$rule,dmr=$peeraddr"
+-		else
+-			rule="$rule,br=$peeraddr"
+-		fi
+-	fi
+-
+ 	echo "rule=$rule" > /tmp/map-$cfg.rules
+-	RULE_DATA=$(LEGACY="$legacymap" mapcalc ${tunlink:-\*} $rule)
++	RULE_DATA=$(map_calc)
+ 	if [ "$?" != 0 ]; then
+ 		proto_notify_error "$cfg" "INVALID_MAP_RULE"
+-		proto_block_restart "$cfg"
++		map_wait "$cfg"
+ 		return
+ 	fi
+ 
+@@ -68,7 +81,7 @@
+ 
+ 	if [ -z "$RULE_BMR" ]; then
+ 		proto_notify_error "$cfg" "NO_MATCHING_PD"
+-		proto_block_restart "$cfg"
++		map_wait "$cfg"
+ 		return
+ 	fi
+ 
+--- /dev/null
++++ b/package/network/ipv6/map/files/map.hotplug
+@@ -0,0 +1,44 @@
++#!/bin/sh
++# A MAP rule is computed from the prefixes (lw4o6: addresses) of its tunlink at setup time only.
++# Recompute it when they change: restart a running MAP interface whose result differs, and one left
++# pending by map.sh for want of a matching prefix once the rule matches. An interface taken down by
++# ifdown is neither up nor pending and is left alone.
++
++case "$ACTION" in
++	ifup) ;;
++	ifupdate) [ -n "$IFUPDATE_PREFIXES$IFUPDATE_ADDRESSES" ] || exit 0 ;;
++	*) exit 0 ;;
++esac
++
++INCLUDE_ONLY=1 . /lib/netifd/proto/map.sh
++
++map_recheck() {
++	local cfg="$1" proto status data o
++	local maptype type legacymap tunlink rule ipaddr ip4prefixlen ip6prefix ip6prefixlen peeraddr ealen psidlen psid offset
++
++	config_get proto "$cfg" proto
++	config_get tunlink "$cfg" tunlink
++	[ "$proto" = map ] && [ "${tunlink:-$INTERFACE}" = "$INTERFACE" ] || return 0
++	status=$(ubus call network.interface."$cfg" status 2>/dev/null) || return 0
++
++	for o in maptype type legacymap rule ipaddr ip4prefixlen ip6prefix ip6prefixlen peeraddr ealen psidlen psid offset; do
++		config_get "$o" "$cfg" "$o"
++	done
++	map_rule
++	data=$(map_calc 2>/dev/null) || data=
++
++	if [ "$(jsonfilter -s "$status" -e '@.up')" = true ]; then
++		[ "$data" != "$(sed 1d "/tmp/map-$cfg.rules" 2>/dev/null)" ] || return 0
++	else
++		[ "$(jsonfilter -s "$status" -e '@.pending')" = true ] || return 0
++		[ -n "$(jsonfilter -s "$status" -e '@.errors[@.subsystem="map"].code')" ] || return 0
++		case "$data" in *RULE_BMR=*) ;; *) return 0 ;; esac
++	fi
++
++	logger -t map "$cfg: rule result changed after $ACTION of $INTERFACE, restarting"
++	ubus call network.interface."$cfg" down
++	ubus call network.interface."$cfg" up
++}
++
++config_load network
++config_foreach map_recheck interface

@@ -1,0 +1,535 @@
+nftables: add the portset statement
+
+  portset ip to <IPv4 address> ports { a-b, c-d, ... }
+
+Source NAT to one address and the first free port of a port set (nft_portset.ko).
+The set is sent as groups of equally long, equally spaced ranges,
+at most NFT_PORTSET_GROUPS_MAX of them. Listing prints the set as merged ranges;
+JSON output is
+{"portset": {"family": "ip", "addr": ..., "ports": [p, {"range": [a, b]}, ...]}}.
+JSON input is not supported.
+include/linux/netfilter/nft_portset.h is a copy of kmod/nft_portset/nft_portset.h.
+
+  include/json.h                        |  2 +
+  include/linux/netfilter/nft_portset.h | 43 +++++++++++++
+  include/parser.h                      |  1 +
+  include/statement.h                   | 17 +++++
+  src/evaluate.c                        | 65 +++++++++++++++++++
+  src/json.c                            | 20 ++++++
+  src/netlink_delinearize.c             | 32 ++++++++++
+  src/netlink_linearize.c               | 21 ++++++
+  src/parser_bison.y                    | 14 ++++
+  src/scanner.l                         |  5 +-
+  src/statement.c                       | 92 +++++++++++++++++++++++++++
+  11 files changed, 311 insertions(+), 1 deletion(-)
+
+--- a/include/json.h
++++ b/include/json.h
+@@ -93,6 +93,7 @@ json_t *verdict_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
+ json_t *connlimit_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
+ json_t *tproxy_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
+ json_t *synproxy_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
++json_t *portset_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
+ json_t *optstrip_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
+ json_t *xt_stmt_json(const struct stmt *stmt, struct output_ctx *octx);
+ 
+@@ -198,6 +199,7 @@ STMT_PRINT_STUB(verdict)
+ STMT_PRINT_STUB(connlimit)
+ STMT_PRINT_STUB(tproxy)
+ STMT_PRINT_STUB(synproxy)
++STMT_PRINT_STUB(portset)
+ STMT_PRINT_STUB(optstrip)
+ STMT_PRINT_STUB(xt)
+ 
+--- /dev/null
++++ b/include/linux/netfilter/nft_portset.h
+@@ -0,0 +1,43 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _NFT_PORTSET_H
++#define _NFT_PORTSET_H
++
++/*
++ * Keeps a rule notification within NLMSG_GOODSIZE (3776 bytes with 4 KiB pages):
++ * the expression takes at most 32 + 36 * 32 = 1184 bytes.
++ */
++#define NFT_PORTSET_GROUPS_MAX	32
++
++/**
++ * enum nft_portset_attributes - nf_tables portset expression attributes
++ *
++ * @NFTA_PORTSET_ADDR: IPv4 address to map the source to (NLA_BE32)
++ * @NFTA_PORTSET_PORTS: 1 to NFT_PORTSET_GROUPS_MAX groups (NLA_NESTED: NFTA_LIST_ELEM of nft_portset_group_attributes)
++ */
++enum nft_portset_attributes {
++	NFTA_PORTSET_UNSPEC,
++	NFTA_PORTSET_ADDR,
++	NFTA_PORTSET_PORTS,
++	__NFTA_PORTSET_MAX
++};
++#define NFTA_PORTSET_MAX	(__NFTA_PORTSET_MAX - 1)
++
++/**
++ * enum nft_portset_group_attributes - COUNT ranges [FIRST + i * STEP, LAST + i * STEP], i = 0 .. COUNT - 1
++ *
++ * @NFTA_PORTSET_GROUP_FIRST: first port of the first range (NLA_BE16); ICMP uses the echo id
++ * @NFTA_PORTSET_GROUP_LAST: last port of the first range (NLA_BE16), not below FIRST
++ * @NFTA_PORTSET_GROUP_STEP: distance between range starts (NLA_BE16), above LAST - FIRST unless COUNT is 1
++ * @NFTA_PORTSET_GROUP_COUNT: number of ranges (NLA_BE16), at least 1; the last range ends at 65535 or below
++ */
++enum nft_portset_group_attributes {
++	NFTA_PORTSET_GROUP_UNSPEC,
++	NFTA_PORTSET_GROUP_FIRST,
++	NFTA_PORTSET_GROUP_LAST,
++	NFTA_PORTSET_GROUP_STEP,
++	NFTA_PORTSET_GROUP_COUNT,
++	__NFTA_PORTSET_GROUP_MAX
++};
++#define NFTA_PORTSET_GROUP_MAX	(__NFTA_PORTSET_GROUP_MAX - 1)
++
++#endif
+--- a/include/parser.h
++++ b/include/parser.h
+@@ -87,6 +87,7 @@ enum startcond_type {
+ 	PARSER_SC_STMT_REJECT,
+ 	PARSER_SC_STMT_SYNPROXY,
+ 	PARSER_SC_STMT_TPROXY,
++	PARSER_SC_STMT_PORTSET,
+ 
+ 	__SC_MAX
+ };
+--- a/include/statement.h
++++ b/include/statement.h
+@@ -153,6 +153,20 @@ struct nat_stmt {
+ extern struct stmt *nat_stmt_alloc(const struct location *loc,
+ 				   enum nft_nat_etypes type);
+ 
++/* bit p of map[p / 8], LSB first */
++#define PORTSET_MAP_LEN		(65536 / 8)
++
++struct portset_stmt {
++	struct expr	*addr;
++	struct expr	*ports;		/* as written; NULL when listed */
++	uint8_t		*map;		/* set by evaluation or listing */
++};
++
++extern struct stmt *portset_stmt_alloc(const struct location *loc);
++extern bool portset_next_range(const uint8_t *map, unsigned int *p,
++			       unsigned int *min, unsigned int *max);
++extern unsigned int portset_groups(const uint8_t *map, uint16_t (*groups)[4]);
++
+ struct optstrip_stmt {
+ 	struct expr	*expr;
+ };
+@@ -312,6 +326,7 @@ extern struct stmt *xt_stmt_alloc(const struct location *loc);
+  * @STMT_CHAIN:		chain statement
+  * @STMT_OPTSTRIP:	optstrip statement
+  * @STMT_LAST:		last statement
++ * @STMT_PORTSET:	port set source NAT statement
+  */
+ enum stmt_types {
+ 	STMT_INVALID,
+@@ -343,6 +358,7 @@ enum stmt_types {
+ 	STMT_CHAIN,
+ 	STMT_OPTSTRIP,
+ 	STMT_LAST,
++	STMT_PORTSET,
+ };
+ 
+ /**
+@@ -411,6 +427,7 @@ struct stmt {
+ 		struct map_stmt		map;
+ 		struct synproxy_stmt	synproxy;
+ 		struct chain_stmt	chain;
++		struct portset_stmt	portset;
+ 	};
+ };
+ 
+--- a/src/evaluate.c
++++ b/src/evaluate.c
+@@ -16,6 +16,7 @@
+ #include <linux/netfilter.h>
+ #include <linux/netfilter_arp.h>
+ #include <linux/netfilter/nf_tables.h>
++#include <linux/netfilter/nft_portset.h>
+ #include <linux/netfilter/nf_synproxy.h>
+ #include <linux/netfilter/nf_nat.h>
+ #include <linux/netfilter/nf_log.h>
+@@ -4250,6 +4251,68 @@ static int stmt_evaluate_tproxy(struct eval_ctx *ctx, struct stmt *stmt)
+ 	return 0;
+ }
+ 
++static int portset_evaluate_port(struct eval_ctx *ctx, struct expr **expr,
++				 unsigned int *port)
++{
++	__expr_set_context(&ctx->ectx, &inet_service_type,
++			   BYTEORDER_BIG_ENDIAN, 2 * BITS_PER_BYTE, 0);
++	if (expr_evaluate(ctx, expr) < 0)
++		return -1;
++	if ((*expr)->etype != EXPR_VALUE)
++		return expr_error(ctx->msgs, *expr,
++				  "portset ports must be ports or port ranges");
++	*port = mpz_get_uint16((*expr)->value);
++	return 0;
++}
++
++static int stmt_evaluate_portset(struct eval_ctx *ctx, struct stmt *stmt)
++{
++	struct proto_ctx *pctx = eval_proto_ctx(ctx);
++	unsigned int min, max, p;
++	struct expr *i, **key;
++
++	if (pctx->family != NFPROTO_IPV4 && pctx->family != NFPROTO_INET)
++		return stmt_error(ctx, stmt,
++				  "portset is only supported for IPv4/INET");
++
++	if (stmt_evaluate_arg(ctx, stmt, &ipaddr_type, ipaddr_type.size,
++			      BYTEORDER_BIG_ENDIAN, &stmt->portset.addr) < 0)
++		return -1;
++	if (stmt->portset.addr->etype != EXPR_VALUE)
++		return expr_error(ctx->msgs, stmt->portset.addr,
++				  "portset address must be one address");
++
++	free(stmt->portset.map);
++	stmt->portset.map = xzalloc(PORTSET_MAP_LEN);
++	list_for_each_entry(i, &stmt->portset.ports->expressions, list) {
++		key = i->etype == EXPR_SET_ELEM ? &i->key : NULL;
++		if (!key)
++			return expr_error(ctx->msgs, i,
++					  "portset ports must be ports or port ranges");
++		if ((*key)->etype == EXPR_RANGE) {
++			if (portset_evaluate_port(ctx, &(*key)->left, &min) < 0 ||
++			    portset_evaluate_port(ctx, &(*key)->right, &max) < 0)
++				return -1;
++			if (min > max)
++				return expr_error(ctx->msgs, *key,
++						  "portset range %u-%u is inverted",
++						  min, max);
++		} else {
++			if (portset_evaluate_port(ctx, key, &min) < 0)
++				return -1;
++			max = min;
++		}
++		for (p = min; p <= max; p++)
++			stmt->portset.map[p >> 3] |= 1 << (p & 7);
++	}
++	p = portset_groups(stmt->portset.map, NULL);
++	if (p > NFT_PORTSET_GROUPS_MAX)
++		return expr_error(ctx->msgs, stmt->portset.ports,
++				  "portset ports form %u groups of equally spaced ranges, at most %u",
++				  p, NFT_PORTSET_GROUPS_MAX);
++	return 0;
++}
++
+ static int stmt_evaluate_synproxy(struct eval_ctx *ctx, struct stmt *stmt)
+ {
+ 	if (stmt->synproxy.flags != 0 &&
+@@ -4745,6 +4808,8 @@ int stmt_evaluate(struct eval_ctx *ctx, struct stmt *stmt)
+ 		return stmt_evaluate_map(ctx, stmt);
+ 	case STMT_SYNPROXY:
+ 		return stmt_evaluate_synproxy(ctx, stmt);
++	case STMT_PORTSET:
++		return stmt_evaluate_portset(ctx, stmt);
+ 	case STMT_CHAIN:
+ 		return stmt_evaluate_chain(ctx, stmt);
+ 	case STMT_OPTSTRIP:
+--- a/src/json.c
++++ b/src/json.c
+@@ -1665,6 +1665,26 @@ json_t *tproxy_stmt_json(const struct stmt *stmt, struct output_ctx *octx)
+ 	return json_pack("{s:o}", "tproxy", root);
+ }
+ 
++json_t *portset_stmt_json(const struct stmt *stmt, struct output_ctx *octx)
++{
++	json_t *ports = json_array();
++	unsigned int p = 0, min, max;
++
++	while (stmt->portset.map &&
++	       portset_next_range(stmt->portset.map, &p, &min, &max)) {
++		if (min == max)
++			json_array_append_new(ports, json_integer(min));
++		else
++			json_array_append_new(ports,
++					      json_pack("{s:[i,i]}", "range", min, max));
++	}
++
++	return json_pack("{s:{s:s, s:o, s:o}}", "portset",
++			 "family", "ip",
++			 "addr", expr_print_json(stmt->portset.addr, octx),
++			 "ports", ports);
++}
++
+ json_t *synproxy_stmt_json(const struct stmt *stmt, struct output_ctx *octx)
+ {
+ 	json_t *root = json_object(), *flags = json_array();
+--- a/src/netlink_delinearize.c
++++ b/src/netlink_delinearize.c
+@@ -1514,6 +1514,37 @@ out_err:
+ 	stmt_free(stmt);
+ }
+ 
++static void netlink_parse_portset(struct netlink_parse_ctx *ctx,
++				  const struct location *loc,
++				  const struct nftnl_expr *nle)
++{
++	const uint16_t (*g)[4];
++	unsigned int i, k, p;
++	struct stmt *stmt;
++	uint32_t addr, len;
++
++	if (!nftnl_expr_is_set(nle, NFTNL_EXPR_PORTSET_ADDR) ||
++	    !nftnl_expr_is_set(nle, NFTNL_EXPR_PORTSET_GROUPS)) {
++		netlink_error(ctx, loc, "portset expression lacks address or ports");
++		return;
++	}
++	addr = nftnl_expr_get_u32(nle, NFTNL_EXPR_PORTSET_ADDR);
++	g = nftnl_expr_get(nle, NFTNL_EXPR_PORTSET_GROUPS, &len);
++
++	stmt = portset_stmt_alloc(loc);
++	stmt->portset.addr = constant_expr_alloc(loc, &ipaddr_type,
++						 BYTEORDER_BIG_ENDIAN,
++						 sizeof(addr) * BITS_PER_BYTE,
++						 &addr);
++	stmt->portset.map = xzalloc(PORTSET_MAP_LEN);
++	/* libnftnl accepts only groups that end at 65535 or below */
++	for (i = 0; i < len / sizeof(g[0]); i++)
++		for (k = 0; k < g[i][3]; k++)
++			for (p = g[i][0] + k * g[i][2]; p <= g[i][1] + k * g[i][2]; p++)
++				stmt->portset.map[p >> 3] |= 1 << (p & 7);
++	ctx->stmt = stmt;
++}
++
+ static void netlink_parse_redir(struct netlink_parse_ctx *ctx,
+ 				const struct location *loc,
+ 				const struct nftnl_expr *nle)
+@@ -1945,6 +1976,7 @@ static const struct expr_handler netlink_parsers[] = {
+ 	{ .name = "notrack",	.parse = netlink_parse_notrack },
+ 	{ .name = "masq",	.parse = netlink_parse_masq },
+ 	{ .name = "fullcone",	.parse = netlink_parse_fullcone },
++	{ .name = "portset",	.parse = netlink_parse_portset },
+ 	{ .name = "redir",	.parse = netlink_parse_redir },
+ 	{ .name = "dup",	.parse = netlink_parse_dup },
+ 	{ .name = "queue",	.parse = netlink_parse_queue },
+--- a/src/netlink_linearize.c
++++ b/src/netlink_linearize.c
+@@ -12,6 +12,7 @@
+ #include <nft.h>
+ 
+ #include <linux/netfilter/nf_tables.h>
++#include <linux/netfilter/nft_portset.h>
+ #include <linux/netfilter/nf_log.h>
+ 
+ #include <rule.h>
+@@ -1334,6 +1335,24 @@ static void netlink_gen_nat_stmt(struct netlink_linearize_ctx *ctx,
+ 	nft_rule_add_expr(ctx, nle, &stmt->location);
+ }
+ 
++static void netlink_gen_portset_stmt(struct netlink_linearize_ctx *ctx,
++				     const struct stmt *stmt)
++{
++	uint16_t groups[NFT_PORTSET_GROUPS_MAX][4];
++	struct nftnl_expr *nle;
++	unsigned int n;
++	uint32_t addr;
++
++	mpz_export_data(&addr, stmt->portset.addr->value, BYTEORDER_BIG_ENDIAN,
++			sizeof(addr));
++	n = portset_groups(stmt->portset.map, groups);
++	nle = alloc_nft_expr("portset");
++	nftnl_expr_set(nle, NFTNL_EXPR_PORTSET_ADDR, &addr, sizeof(addr));
++	nftnl_expr_set(nle, NFTNL_EXPR_PORTSET_GROUPS, groups,
++		       n * sizeof(groups[0]));
++	nft_rule_add_expr(ctx, nle, &stmt->location);
++}
++
+ static void netlink_gen_tproxy_stmt(struct netlink_linearize_ctx *ctx,
+ 				 const struct stmt *stmt)
+ {
+@@ -1696,6 +1715,8 @@ static void netlink_gen_stmt(struct netlink_linearize_ctx *ctx,
+ 		return netlink_gen_nat_stmt(ctx, stmt);
+ 	case STMT_TPROXY:
+ 		return netlink_gen_tproxy_stmt(ctx, stmt);
++	case STMT_PORTSET:
++		return netlink_gen_portset_stmt(ctx, stmt);
+ 	case STMT_SYNPROXY:
+ 		return netlink_gen_synproxy_stmt(ctx, stmt);
+ 	case STMT_DUP:
+--- a/src/parser_bison.y
++++ b/src/parser_bison.y
+@@ -292,6 +292,8 @@ int nft_lex(void *, void *, void *);
+ %token CGROUPV2			"cgroupv2"
+ 
+ %token TPROXY			"tproxy"
++%token PORTSET			"portset"
++%token PORTS			"ports"
+ 
+ %token OSF			"osf"
+ 
+@@ -790,6 +792,8 @@ int nft_lex(void *, void *, void *);
+ %type <val>			nf_nat_flags nf_nat_flag offset_opt
+ %type <stmt>			tproxy_stmt
+ %destructor { stmt_free($$); }	tproxy_stmt
++%type <stmt>			portset_stmt
++%destructor { stmt_free($$); }	portset_stmt
+ %type <stmt>			synproxy_stmt synproxy_stmt_alloc
+ %destructor { stmt_free($$); }	synproxy_stmt synproxy_stmt_alloc
+ %type <stmt>			chain_stmt
+@@ -1073,6 +1077,7 @@ close_scope_secmark	: { scanner_pop_start_cond(nft->scanner, PARSER_SC_SECMARK);
+ close_scope_socket	: { scanner_pop_start_cond(nft->scanner, PARSER_SC_EXPR_SOCKET); }
+ close_scope_tcp		: { scanner_pop_start_cond(nft->scanner, PARSER_SC_TCP); };
+ close_scope_tproxy	: { scanner_pop_start_cond(nft->scanner, PARSER_SC_STMT_TPROXY); };
++close_scope_portset	: { scanner_pop_start_cond(nft->scanner, PARSER_SC_STMT_PORTSET); };
+ close_scope_type	: { scanner_pop_start_cond(nft->scanner, PARSER_SC_TYPE); };
+ close_scope_th		: { scanner_pop_start_cond(nft->scanner, PARSER_SC_EXPR_TH); };
+ close_scope_udp		: { scanner_pop_start_cond(nft->scanner, PARSER_SC_EXPR_UDP); };
+@@ -3214,6 +3219,7 @@ stmt			:	verdict_stmt
+ 			|	reject_stmt	close_scope_reject
+ 			|	nat_stmt	close_scope_nat
+ 			|	tproxy_stmt	close_scope_tproxy
++			|	portset_stmt	close_scope_portset
+ 			|	queue_stmt
+ 			|	ct_stmt
+ 			|	masq_stmt	close_scope_nat
+@@ -3731,6 +3737,14 @@ tproxy_stmt		:	TPROXY TO stmt_expr
+ 			}
+ 			;
+ 
++portset_stmt		:	PORTSET	IP	close_scope_ip	TO	stmt_expr	PORTS	set_expr
++			{
++				$$ = portset_stmt_alloc(&@$);
++				$$->portset.addr = $5;
++				$$->portset.ports = $7;
++			}
++			;
++
+ synproxy_stmt		:	synproxy_stmt_alloc
+ 			|	synproxy_stmt_alloc	synproxy_args
+ 			;
+--- a/src/scanner.l
++++ b/src/scanner.l
+@@ -253,6 +253,7 @@ addrstring	({macaddr}|{ip4addr}|{ip6addr})
+ %s SCANSTATE_STMT_REJECT
+ %s SCANSTATE_STMT_SYNPROXY
+ %s SCANSTATE_STMT_TPROXY
++%s SCANSTATE_STMT_PORTSET
+ 
+ %%
+ 
+@@ -337,6 +338,8 @@ addrstring	({macaddr}|{ip4addr}|{ip6addr})
+ 	"level"			{ return LEVEL; }
+ }
+ "tproxy"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_TPROXY); return TPROXY; }
++"portset"		{ scanner_push_start_cond(yyscanner, SCANSTATE_STMT_PORTSET); return PORTSET; }
++<SCANSTATE_STMT_PORTSET>"ports"	{ return PORTS; }
+ 
+ "accept"		{ return ACCEPT; }
+ "drop"			{ return DROP; }
+@@ -344,7 +347,7 @@ addrstring	({macaddr}|{ip4addr}|{ip6addr})
+ "jump"			{ return JUMP; }
+ "goto"			{ return GOTO; }
+ "return"		{ return RETURN; }
+-<SCANSTATE_EXPR_QUEUE,SCANSTATE_STMT_DUP,SCANSTATE_STMT_FWD,SCANSTATE_STMT_NAT,SCANSTATE_STMT_TPROXY,SCANSTATE_IP,SCANSTATE_IP6>"to"			{ return TO; } /* XXX: SCANSTATE_IP is a workaround */
++<SCANSTATE_EXPR_QUEUE,SCANSTATE_STMT_DUP,SCANSTATE_STMT_FWD,SCANSTATE_STMT_NAT,SCANSTATE_STMT_TPROXY,SCANSTATE_STMT_PORTSET,SCANSTATE_IP,SCANSTATE_IP6>"to"			{ return TO; } /* XXX: SCANSTATE_IP is a workaround */
+ 
+ "inet"			{ return INET; }
+ "netdev"		{ return NETDEV; }
+--- a/src/statement.c
++++ b/src/statement.c
+@@ -994,6 +994,98 @@ static void tproxy_stmt_print(const struct stmt *stmt, struct output_ctx *octx)
+ 	}
+ }
+ 
++bool portset_next_range(const uint8_t *map, unsigned int *p,
++			unsigned int *min, unsigned int *max)
++{
++	while (*p < 65536 && !(map[*p >> 3] & (1 << (*p & 7))))
++		(*p)++;
++	if (*p == 65536)
++		return false;
++	*min = *p;
++	while (*p < 65536 && (map[*p >> 3] & (1 << (*p & 7))))
++		(*p)++;
++	*max = *p - 1;
++	return true;
++}
++
++/*
++ * The ranges of @map as groups of equally long, equally spaced ranges
++ * (first, last, step, count): in port order, a range joins the group before it
++ * when it has the same length and the same distance to its predecessor, as the
++ * kernel module dumps them. Returns their number, fills @groups when not NULL.
++ */
++unsigned int portset_groups(const uint8_t *map, uint16_t (*groups)[4])
++{
++	unsigned int p = 0, min, max, n = 0;
++	uint16_t g[4] = {};
++
++	while (portset_next_range(map, &p, &min, &max)) {
++		if (g[3] && max - min == (unsigned int)(g[1] - g[0]) &&
++		    (g[3] == 1 || min - g[0] == (unsigned int)g[3] * g[2])) {
++			if (g[3]++ == 1)
++				g[2] = min - g[0];
++			continue;
++		}
++		if (g[3] && groups)
++			memcpy(groups[n - 1], g, sizeof(g));
++		g[0] = min;
++		g[1] = max;
++		g[2] = 0;
++		g[3] = 1;
++		n++;
++	}
++	if (n && groups)
++		memcpy(groups[n - 1], g, sizeof(g));
++	return n;
++}
++
++static void portset_stmt_print(const struct stmt *stmt, struct output_ctx *octx)
++{
++	unsigned int p = 0, min, max;
++	const char *sep = "";
++
++	nft_print(octx, "portset ip to ");
++	expr_print(stmt->portset.addr, octx);
++	nft_print(octx, " ports ");
++	if (!stmt->portset.map) {
++		expr_print(stmt->portset.ports, octx);
++		return;
++	}
++	nft_print(octx, "{ ");
++	while (portset_next_range(stmt->portset.map, &p, &min, &max)) {
++		if (min == max)
++			nft_print(octx, "%s%u", sep, min);
++		else
++			nft_print(octx, "%s%u-%u", sep, min, max);
++		sep = ", ";
++	}
++	nft_print(octx, " }");
++}
++
++static void portset_stmt_destroy(struct stmt *stmt)
++{
++	expr_free(stmt->portset.addr);
++	expr_free(stmt->portset.ports);
++	free(stmt->portset.map);
++}
++
++static const struct stmt_ops portset_stmt_ops = {
++	.type		= STMT_PORTSET,
++	.name		= "portset",
++	.print		= portset_stmt_print,
++	.json		= portset_stmt_json,
++	.destroy	= portset_stmt_destroy,
++};
++
++struct stmt *portset_stmt_alloc(const struct location *loc)
++{
++	struct stmt *stmt;
++
++	stmt = stmt_alloc(loc, &portset_stmt_ops);
++	stmt->flags |= STMT_F_TERMINAL;
++	return stmt;
++}
++
+ static void tproxy_stmt_destroy(struct stmt *stmt)
+ {
+ 	expr_free(stmt->tproxy.addr);

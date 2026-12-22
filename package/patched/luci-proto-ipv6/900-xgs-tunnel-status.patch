@@ -1,0 +1,90 @@
+--- a/www/luci-static/resources/protocol/map.js
++++ b/www/luci-static/resources/protocol/map.js
+@@ -1 +1,24 @@
+-'use strict';'require form';'require network';'require tools.widgets as widgets';network.registerPatternVirtual(/^map-.+$/);network.registerErrorCode('INVALID_MAP_RULE',_('MAP rule is invalid'));network.registerErrorCode('NO_MATCHING_PD',_('No matching prefix delegation'));network.registerErrorCode('UNSUPPORTED_TYPE',_('Unsupported MAP type'));return network.registerProtocol('map',{getI18n:function(){return _('MAP / LW4over6');},getIfname:function(){return this._ubus('l3_device')||'map-%s'.format(this.sid);},getPackageName:function(){return'map-t';},isFloating:function(){return true;},isVirtual:function(){return true;},getDevices:function(){return null;},containsDevice:function(ifname){return(network.getIfnameOf(ifname)==this.getIfname());},renderFormOptions:function(s){var o;o=s.taboption('general',form.ListValue,'maptype',_('Type'));o.value('map-e','MAP-E');o.value('map-t','MAP-T');o.value('lw4o6','LW4over6');o=s.taboption('general',form.Value,'peeraddr',_('BR / DMR / AFTR'));o.rmempty=false;o.datatype='ip6addr';o=s.taboption('general',form.Value,'ipaddr',_('IPv4 prefix'));o.datatype='ip4addr';o=s.taboption('general',form.Value,'ip4prefixlen',_('IPv4 prefix length'),_('The length of the IPv4 prefix in bits, the remainder is used in the IPv6 addresses.'));o.placeholder='32';o.datatype='range(0,32)';o=s.taboption('general',form.Value,'ip6prefix',_('IPv6 prefix'),_('The IPv6 prefix assigned to the provider, usually ends with <code>::</code>'));o.rmempty=false;o.datatype='ip6addr';o=s.taboption('general',form.Value,'ip6prefixlen',_('IPv6 prefix length'),_('The length of the IPv6 prefix in bits'));o.placeholder='16';o.datatype='range(0,64)';o=s.taboption('general',form.Value,'ealen',_('EA-bits length'));o.datatype='range(0,48)';o=s.taboption('general',form.Value,'psidlen',_('PSID-bits length'));o.datatype='range(0,16)';o=s.taboption('general',form.Value,'offset',_('PSID offset'));o.datatype='range(0,16)';o=s.taboption('advanced',widgets.NetworkSelect,'tunlink',_('Tunnel Link'));o.nocreate=true;o.exclude=s.section;o=s.taboption('advanced',form.Value,'ttl',_('Use TTL on tunnel interface'));o.placeholder='64';o.datatype='range(1,255)';o=s.taboption('advanced',form.Value,'mtu',_('Use MTU on tunnel interface'));o.placeholder='1280';o.datatype='max(9200)';o=s.taboption('advanced',form.Flag,'legacymap',_('Use legacy MAP'),_('Use legacy MAP interface identifier format (draft-ietf-softwire-map-00) instead of RFC7597'));}});
+\ No newline at end of file
++'use strict';'require form';'require network';'require tools.widgets as widgets';network.registerPatternVirtual(/^map-.+$/);network.registerErrorCode('INVALID_MAP_RULE',_('MAP rule is invalid'));network.registerErrorCode('NO_MATCHING_PD',_('No matching prefix delegation'));network.registerErrorCode('UNSUPPORTED_TYPE',_('Unsupported MAP type'));return network.registerProtocol('map',{getI18n:function(){return _('MAP / LW4over6');},getIfname:function(){return this._ubus('l3_device')||'map-%s'.format(this.sid);},getPackageName:function(){return'map-t';},isFloating:function(){return true;},isVirtual:function(){return true;},getDevices:function(){return null;},containsDevice:function(ifname){return(network.getIfnameOf(ifname)==this.getIfname());},
++	// BR (MAP-E, LW4over6) or DMR (MAP-T) as configured
++	getGatewayAddr: function() {
++		return this.get('peeraddr');
++	},
++
++	// map.sh puts the CE address on the dynamic interface "<section>_" (MAP-E, LW4over6)
++	getTunnelIP6Addr: function() {
++		return network.instantiateNetwork(this.sid + '_').getIP6Addr();
++	},
++
++	// port sets of the SNAT rules map.sh hands to the firewall, as [ first, last ] pairs
++	getPortSets: function() {
++		var data = this._ubus('data'), seen = {}, sets = [];
++		L.toArray(L.isObject(data) ? data.firewall : null).forEach(function(rule) {
++			var m = (L.isObject(rule) && rule.target == 'SNAT') ? String(rule.snat_port).match(/^(\d+)(?:-(\d+))?$/) : null;
++			if (m && !seen[m[0]]) {
++				seen[m[0]] = true;
++				sets.push([ +m[1], +(m[2] || m[1]) ]);
++			}
++		});
++		return sets.sort(function(a, b) { return a[0] - b[0]; });
++	},
++renderFormOptions:function(s){var o;o=s.taboption('general',form.ListValue,'maptype',_('Type'));o.value('map-e','MAP-E');o.value('map-t','MAP-T');o.value('lw4o6','LW4over6');o=s.taboption('general',form.Value,'peeraddr',_('BR / DMR / AFTR'));o.rmempty=false;o.datatype='ip6addr';o=s.taboption('general',form.Value,'ipaddr',_('IPv4 prefix'));o.datatype='ip4addr';o=s.taboption('general',form.Value,'ip4prefixlen',_('IPv4 prefix length'),_('The length of the IPv4 prefix in bits, the remainder is used in the IPv6 addresses.'));o.placeholder='32';o.datatype='range(0,32)';o=s.taboption('general',form.Value,'ip6prefix',_('IPv6 prefix'),_('The IPv6 prefix assigned to the provider, usually ends with <code>::</code>'));o.rmempty=false;o.datatype='ip6addr';o=s.taboption('general',form.Value,'ip6prefixlen',_('IPv6 prefix length'),_('The length of the IPv6 prefix in bits'));o.placeholder='16';o.datatype='or(range(0,64),128)';o=s.taboption('general',form.Value,'ealen',_('EA-bits length'));o.datatype='range(0,48)';o=s.taboption('general',form.Value,'psidlen',_('PSID-bits length'));o.datatype='range(0,16)';o=s.taboption('general',form.Value,'offset',_('PSID offset'));o.datatype='range(0,16)';o=s.taboption('advanced',widgets.NetworkSelect,'tunlink',_('Tunnel Link'));o.nocreate=true;o.exclude=s.section;o=s.taboption('advanced',form.Value,'ttl',_('Use TTL on tunnel interface'));o.placeholder='64';o.datatype='range(1,255)';o=s.taboption('advanced',form.Value,'mtu',_('Use MTU on tunnel interface'));o.placeholder='1280';o.datatype='max(9200)';o=s.taboption('advanced',form.Flag,'legacymap',_('Use legacy MAP'),_('Use legacy MAP interface identifier format (draft-ietf-softwire-map-00) instead of RFC7597'));}});
+\ No newline at end of file
+--- a/www/luci-static/resources/protocol/dslite.js
++++ b/www/luci-static/resources/protocol/dslite.js
+@@ -1,3 +1,25 @@
+-'use strict';'require form';'require network';'require tools.widgets as widgets';network.registerPatternVirtual(/^ds-.+$/);network.registerErrorCode('AFTR_DNS_FAIL',_('Unable to resolve AFTR host name'));return network.registerProtocol('dslite',{getI18n:function(){return _('Dual-Stack Lite (RFC6333)');},getIfname:function(){return this._ubus('l3_device')||'ds-%s'.format(this.sid);},getPackageName:function(){return'ds-lite';},isFloating:function(){return true;},isVirtual:function(){return true;},getDevices:function(){return null;},containsDevice:function(ifname){return(network.getIfnameOf(ifname)==this.getIfname());},renderFormOptions:function(s){var o;o=s.taboption('general',form.Value,'peeraddr',_('DS-Lite AFTR address'));o.rmempty=false;o.datatype='or(hostname,ip6addr("nomask"))';o.value("gw.transix.jp",_("Transix (Japan only)"));o.value("dgw.xpass.jp",_("Cross Pass (Japan only)"));o=s.taboption('general',form.Value,'ip6addr',_('Local IPv6 address'),_('Leave empty to use the current WAN address'));o.datatype='ip6addr("nomask")';o.load=function(section_id){return network.getWAN6Networks().then(L.bind(function(nets){if(Array.isArray(nets)&&nets.length)
++'use strict';'require form';'require network';'require tools.widgets as widgets';network.registerPatternVirtual(/^ds-.+$/);network.registerErrorCode('AFTR_DNS_FAIL',_('Unable to resolve AFTR host name'));
++function expand6(addr) {
++	var p = addr.toLowerCase().split('::'), l = p[0] ? p[0].split(':') : [], r = (p.length > 1 && p[1]) ? p[1].split(':') : [];
++	return l.concat(new Array(8 - l.length - r.length).fill('0'), r).map(function(g) { return parseInt(g, 16); }).join(':');
++}
++return network.registerProtocol('dslite',{getI18n:function(){return _('Dual-Stack Lite (RFC6333)');},getIfname:function(){return this._ubus('l3_device')||'ds-%s'.format(this.sid);},getPackageName:function(){return'ds-lite';},isFloating:function(){return true;},isVirtual:function(){return true;},getDevices:function(){return null;},containsDevice:function(ifname){return(network.getIfnameOf(ifname)==this.getIfname());},
++	// AFTR (DS-Lite) or remote endpoint (IPIP6) as configured
++	getGatewayAddr: function() {
++		return this.get('peeraddr');
++	},
++
++	// the local endpoint dslite.sh picks: ip6addr, else the address of tunlink, else of the IPv6 upstream;
++	// a configured ip6addr gets its prefix length from the link that carries it
++	getTunnelIP6Addr: function(wan6) {
++		var addr = this.get('ip6addr'), link = this.get('tunlink'),
++		    net = link ? network.instantiateNetwork(link) : wan6;
++		if (!addr)
++			return net ? net.getIP6Addr() : null;
++		return (net ? net.getIP6Addrs() : []).filter(function(a) {
++			return expand6(a.split('/')[0]) == expand6(addr);
++		})[0] || addr + '/128';
++	},
++renderFormOptions:function(s){var o;o=s.taboption('general',form.Value,'peeraddr',_('DS-Lite AFTR address'));o.rmempty=false;o.datatype='or(hostname,ip6addr("nomask"))';o.value("gw.transix.jp",_("Transix (Japan only)"));o.value("dgw.xpass.jp",_("Cross Pass (Japan only)"));o=s.taboption('general',form.Value,'ip6addr',_('Local IPv6 address'),_('Leave empty to use the current WAN address'));o.datatype='ip6addr("nomask")';o.load=function(section_id){return network.getWAN6Networks().then(L.bind(function(nets){if(Array.isArray(nets)&&nets.length)
+ this.placeholder=nets[0].getIP6Addr();return form.Value.prototype.load.apply(this,[section_id]);},this));};o=s.taboption('advanced',widgets.NetworkSelect,'tunlink',_('Tunnel Link'));o.nocreate=true;o.exclude=s.section;o=s.taboption('advanced',form.ListValue,'encaplimit',_('Encapsulation limit'));o.rmempty=false;o.default='ignore';o.datatype='or("ignore",range(0,255))';o.value('ignore',_('ignore'));for(var i=0;i<256;i++)
+ o.value(i);o=s.taboption('advanced',form.Value,'mtu',_('Use MTU on tunnel interface'));o.placeholder='1280';o.datatype='max(9200)';}});
+\ No newline at end of file
+--- a/www/luci-static/resources/protocol/ipip6.js
++++ b/www/luci-static/resources/protocol/ipip6.js
+@@ -1,3 +1,25 @@
+-'use strict';'require form';'require network';'require tools.widgets as widgets';network.registerPatternVirtual(/^ipip6-.+$/);return network.registerProtocol('ipip6',{getI18n:function(){return _('IPv4 over IPv6 (RFC2473-IPIPv6)');},getIfname:function(){return this._ubus('l3_device')||'ipip6-%s'.format(this.sid);},getPackageName:function(){return'ds-lite';},isFloating:function(){return true;},isVirtual:function(){return true;},getDevices:function(){return null;},containsDevice:function(ifname){return(network.getIfnameOf(ifname)==this.getIfname());},renderFormOptions:function(s){var o;o=s.taboption('general',form.Value,'peeraddr',_('Remote IPv6 address or FQDN'));o.rmempty=false;o.datatype='or(hostname,ip6addr("nomask"))';o=s.taboption('general',form.Value,'ip4ifaddr',_('Local IPv4 address'));o.rmempty=false;o.datatype='ip4addr("nomask")';o=s.taboption('general',form.Value,'ip6addr',_('Local IPv6 address'),_('Leave empty to use the current WAN address'));o.datatype='ip6addr("nomask")';o.load=function(section_id){return network.getWAN6Networks().then(L.bind(function(nets){if(Array.isArray(nets)&&nets.length)
++'use strict';'require form';'require network';'require tools.widgets as widgets';network.registerPatternVirtual(/^ipip6-.+$/);
++function expand6(addr) {
++	var p = addr.toLowerCase().split('::'), l = p[0] ? p[0].split(':') : [], r = (p.length > 1 && p[1]) ? p[1].split(':') : [];
++	return l.concat(new Array(8 - l.length - r.length).fill('0'), r).map(function(g) { return parseInt(g, 16); }).join(':');
++}
++return network.registerProtocol('ipip6',{getI18n:function(){return _('IPv4 over IPv6 (RFC2473-IPIPv6)');},getIfname:function(){return this._ubus('l3_device')||'ipip6-%s'.format(this.sid);},getPackageName:function(){return'ds-lite';},isFloating:function(){return true;},isVirtual:function(){return true;},getDevices:function(){return null;},containsDevice:function(ifname){return(network.getIfnameOf(ifname)==this.getIfname());},
++	// AFTR (DS-Lite) or remote endpoint (IPIP6) as configured
++	getGatewayAddr: function() {
++		return this.get('peeraddr');
++	},
++
++	// the local endpoint dslite.sh picks: ip6addr, else the address of tunlink, else of the IPv6 upstream;
++	// a configured ip6addr gets its prefix length from the link that carries it
++	getTunnelIP6Addr: function(wan6) {
++		var addr = this.get('ip6addr'), link = this.get('tunlink'),
++		    net = link ? network.instantiateNetwork(link) : wan6;
++		if (!addr)
++			return net ? net.getIP6Addr() : null;
++		return (net ? net.getIP6Addrs() : []).filter(function(a) {
++			return expand6(a.split('/')[0]) == expand6(addr);
++		})[0] || addr + '/128';
++	},
++renderFormOptions:function(s){var o;o=s.taboption('general',form.Value,'peeraddr',_('Remote IPv6 address or FQDN'));o.rmempty=false;o.datatype='or(hostname,ip6addr("nomask"))';o=s.taboption('general',form.Value,'ip4ifaddr',_('Local IPv4 address'));o.rmempty=false;o.datatype='ip4addr("nomask")';o=s.taboption('general',form.Value,'ip6addr',_('Local IPv6 address'),_('Leave empty to use the current WAN address'));o.datatype='ip6addr("nomask")';o.load=function(section_id){return network.getWAN6Networks().then(L.bind(function(nets){if(Array.isArray(nets)&&nets.length)
+ this.placeholder=nets[0].getIP6Addr();return form.Value.prototype.load.apply(this,[section_id]);},this));};o=s.taboption('advanced',widgets.NetworkSelect,'tunlink',_('Tunnel Link'));o.nocreate=true;o.exclude=s.section;o=s.taboption('advanced',form.ListValue,'encaplimit',_('Encapsulation limit'));o.rmempty=false;o.default='ignore';o.datatype='or("ignore",range(0,255))';o.value('ignore',_('ignore'));for(var i=0;i<256;i++)
+ o.value(i);o=s.taboption('advanced',form.Flag,'defaultroute',_('Default gateway'),_('If unchecked, no default route is configured'));o.default=o.enabled;o=s.taboption('advanced',form.Value,'metric',_('Use gateway metric'));o.placeholder='0';o.datatype='uinteger';o.depends('defaultroute','1');o=s.taboption('advanced',form.Value,'mtu',_('Use MTU on tunnel interface'));o.placeholder='1280';o.datatype='max(9200)';}});
+\ No newline at end of file

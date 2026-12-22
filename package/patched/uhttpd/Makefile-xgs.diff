@@ -1,0 +1,12 @@
+diff --git a/package/network/services/uhttpd/Makefile b/package/network/services/uhttpd/Makefile
+--- a/package/network/services/uhttpd/Makefile
++++ b/package/network/services/uhttpd/Makefile
+@@ -8,7 +8,7 @@
+ include $(TOPDIR)/rules.mk
+ 
+ PKG_NAME:=uhttpd
+-PKG_RELEASE:=6
++PKG_RELEASE:=6+xgs1
+ 
+ PKG_SOURCE_PROTO:=git
+ PKG_SOURCE_URL=$(PROJECT_GIT)/project/uhttpd.git

@@ -1,0 +1,4291 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: missing233 <18642603+missing233@users.noreply.github.com>
+Date: Wed, 9 Dec 2026 08:02:05 +0000
+Subject: [PATCH 3/6] fw4: merge connlimit_ports source NAT ranges into one
+ portset rule
+
+IPv4 snat sections with connlimit_ports that match the same traffic and
+come from the same source (ubus or UCI) are merged, in the position of the
+first one, into "portset ip to <addr> ports { a-b, ... }", which picks a
+free source port from all ranges. A group of one renders the plain snat.
+When nft lacks the portset statement those groups are skipped with a
+warning.
+---
+ .../usr/share/firewall4/templates/redirect.uc |    2 +
+ root/usr/share/ucode/fw4.uc                   |   37 +
+ tests/03_rules/16_snat_portset                |  802 +++++
+ tests/03_rules/17_snat_portset_255            | 2583 +++++++++++++++++
+ tests/03_rules/18_snat_portset_unavailable    |  357 +++
+ tests/03_rules/19_snat_without_portset        |  431 +++
+ 6 files changed, 4212 insertions(+)
+ create mode 100644 tests/03_rules/16_snat_portset
+ create mode 100644 tests/03_rules/17_snat_portset_255
+ create mode 100644 tests/03_rules/18_snat_portset_unavailable
+ create mode 100644 tests/03_rules/19_snat_without_portset
+
+diff --git a/root/usr/share/firewall4/templates/redirect.uc b/root/usr/share/firewall4/templates/redirect.uc
+index f24872c..c7682e7 100644
+--- a/root/usr/share/firewall4/templates/redirect.uc
++++ b/root/usr/share/firewall4/templates/redirect.uc
+@@ -76,6 +76,8 @@
+ 	redirect{% if (redirect.rport): %} to {{ fw4.port(redirect.rport) }}{% endif %}
+ {%-  elif (redirect.target == "accept" || redirect.target == "masquerade"): -%}
+ 	{{ redirect.target }}
++{%-  elif (length(redirect.rports) > 1): -%}
++	portset ip to {{ fw4.host(redirect.raddr) }} ports {{ fw4.set(map(redirect.rports, fw4.port), true) }}
+ {%-  else -%}
+ 	{{ redirect.target }} {{ redirect.raddr ? fw4.host(redirect.raddr, redirect.rport != null) : '' }}
+ 	{%- if (redirect.rport): %}:{{ fw4.port(redirect.rport) }}{% endif %}
+diff --git a/root/usr/share/ucode/fw4.uc b/root/usr/share/ucode/fw4.uc
+index 3031b35..d30c874 100644
+--- a/root/usr/share/ucode/fw4.uc
++++ b/root/usr/share/ucode/fw4.uc
+@@ -819,6 +819,19 @@ return {
+ 		map(filter(this.state.ubus_rules, n => (n.type == "nat")), n => self.parse_nat(n));
+ 		this.cursor.foreach("firewall", "nat", n => self.parse_nat(n));
+ 
++		let portsets = filter(this.state.redirects, r => length(r.rports) > 1);
++
++		if (length(portsets)) {
++			let why = nft_check('add table inet fw4-test; add chain inet fw4-test c { type nat hook postrouting priority 100; }; add rule inet fw4-test c meta l4proto tcp portset ip to 192.0.2.1 ports { 1024-1031, 2048-2055 }');
++
++			if (why) {
++				for (let r in portsets)
++					this.warn("NAT '%s' port sets require the unavailable nft portset statement (%s), skipping", r.name, why);
++
++				this.state.redirects = filter(this.state.redirects, r => length(r.rports) <= 1);
++			}
++		}
++
+ 
+ 		//
+ 		// Build list of includes
+@@ -3182,6 +3195,30 @@ return {
+ 				chain: snat.src?.zone ? `srcnat_${snat.src.zone.name}` : "srcnat"
+ 			};
+ 
++			/* Sections with connlimit_ports that differ only in snat_port, such
++			 * as the MAP-E port sets map.sh announces, become one portset rule
++			 * that picks a free port from all ranges. */
++			if (snat.connlimit_ports && snat.target == "snat" && family == 4 && n.raddr && rport) {
++				let key = sprintf("%J", [
++					!data[".name"], n.chain, n.proto, n.device, n.raddr,
++					n.saddrs_pos, n.saddrs_neg, n.saddrs_masked,
++					n.daddrs_pos, n.daddrs_neg, n.daddrs_masked,
++					n.sports_pos, n.sports_neg, n.dports_pos, n.dports_neg,
++					n.limit, n.limit_burst, n.utc_time, n.start_date, n.stop_date,
++					n.start_time, n.stop_time, n.weekdays, n.mark,
++					n.log, n.counter
++				]);
++				let first = (this.state.portset_groups ||= {})[key];
++
++				if (first) {
++					push(first.rports, rport);
++					return;
++				}
++
++				n.rports = [ rport ];
++				this.state.portset_groups[key] = n;
++			}
++
+ 			push(this.state.redirects ||= [], n);
+ 		};
+ 
+diff --git a/tests/03_rules/16_snat_portset b/tests/03_rules/16_snat_portset
+new file mode 100644
+index 0000000..eb67f9e
+--- /dev/null
++++ b/tests/03_rules/16_snat_portset
+@@ -0,0 +1,802 @@
++Testing that nat sections with connlimit_ports that differ only in snat_port
++are merged into one portset statement per protocol, in the position of the
++first section: the 15 MAP-E port sets map.sh announces through ubus for
++icmp, tcp and udp become three rules. Sections from UCI never join a ubus
++group, a group of one renders the plain snat, and sections without
++connlimit_ports or IPv6 sections render as upstream.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_br-lan_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_map-wan_4_flags.txt --
++0x1103
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "lan",
++			"up": true,
++			"l3_device": "br-lan",
++			"proto": "static",
++			"device": "br-lan",
++			"ipv4-address": [
++				{
++					"address": "192.168.1.1",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan",
++			"up": true,
++			"l3_device": "eth1",
++			"proto": "dhcp",
++			"device": "eth1",
++			"ipv4-address": [
++				{
++					"address": "10.11.12.194",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan_4",
++			"up": true,
++			"l3_device": "map-wan_4",
++			"proto": "map",
++			"device": "map-wan_4",
++			"data": {
++				"zone": "wan",
++				"firewall": [
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17824-17839"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21920-21935"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26016-26031"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30112-30127"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34208-34223"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38304-38319"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42400-42415"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46496-46511"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50592-50607"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54688-54703"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58784-58799"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "icmp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62880-62895"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17824-17839"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21920-21935"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26016-26031"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30112-30127"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34208-34223"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38304-38319"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42400-42415"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46496-46511"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50592-50607"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54688-54703"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58784-58799"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62880-62895"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17824-17839"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21920-21935"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26016-26031"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30112-30127"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34208-34223"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38304-38319"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42400-42415"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46496-46511"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50592-50607"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54688-54703"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58784-58799"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62880-62895"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.70",
++						"snat_port": "9000-9015"
++					},
++					{
++						"type": "nat",
++						"target": "ACCEPT",
++						"family": "inet",
++						"proto": "all",
++						"dest_ip": "192.0.0.0/29"
++					}
++				]
++			}
++		}
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{}
++	],
++	"zone": [
++		{
++			"name": "lan",
++			"network": "lan",
++			"input": "ACCEPT",
++			"output": "ACCEPT",
++			"forward": "ACCEPT"
++		},
++		{
++			"name": "wan",
++			"network": "wan",
++			"input": "REJECT",
++			"output": "ACCEPT",
++			"forward": "REJECT",
++			"masq": "1"
++		}
++	],
++	"forwarding": [
++		{
++			"src": "lan",
++			"dest": "wan"
++		}
++	],
++	"nat": [
++		{
++			"name": "UCI pair",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"connlimit_ports": "1",
++			"snat_ip": "192.0.2.66",
++			"snat_port": "6000-6015",
++			"dest_ip": "203.0.113.0/24"
++		},
++		{
++			"name": "UCI pair",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"connlimit_ports": "1",
++			"snat_ip": "192.0.2.66",
++			"snat_port": "7000-7015",
++			"dest_ip": "203.0.113.0/24"
++		},
++		{
++			"name": "UCI like map",
++			"device": "map-wan_4",
++			"proto": "tcp",
++			"target": "SNAT",
++			"connlimit_ports": "1",
++			"snat_ip": "192.0.2.66",
++			"snat_port": "5000-5015"
++		},
++		{
++			"name": "UCI single",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"connlimit_ports": "1",
++			"snat_ip": "192.0.2.66",
++			"snat_port": "8000-8015",
++			"dest_ip": "198.51.100.0/24"
++		},
++		{
++			"name": "Plain 1",
++			"src": "wan",
++			"proto": "udp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "1000-1999"
++		},
++		{
++			"name": "Plain 2",
++			"src": "wan",
++			"proto": "udp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "3000-3999"
++		},
++		{
++			"name": "V6 1",
++			"src": "wan",
++			"family": "ipv6",
++			"proto": "tcp",
++			"target": "SNAT",
++			"connlimit_ports": "1",
++			"snat_ip": "2001:db8::1",
++			"snat_port": "1000-1999"
++		},
++		{
++			"name": "V6 2",
++			"src": "wan",
++			"family": "ipv6",
++			"proto": "tcp",
++			"target": "SNAT",
++			"connlimit_ports": "1",
++			"snat_ip": "2001:db8::1",
++			"snat_port": "3000-3999"
++		}
++	]
++}
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_chain_inet_fw4-test_c_type_nat_hook_postrouting_priority_100_add_rule_inet_fw4-test_c_meta_l4proto_tcp_portset_ip_to_192_0_2_1_ports_1024-1031_2048-2055_2_1_echo_.txt --
++0
++-- End --
++
++-- Expect stderr --
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "br-lan" }
++	define lan_subnets = { 192.168.1.0/24 }
++
++	define wan_devices = { "eth1", "map-wan_4" }
++	define wan_subnets = { 10.11.12.0/24 }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "br-lan" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname { "eth1", "map-wan_4" } jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "br-lan" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname { "eth1", "map-wan_4" } jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "br-lan" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname { "eth1", "map-wan_4" } jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "br-lan" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_wan comment "!fw4: Accept lan to wan forwarding"
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		jump reject_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump reject_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname { "eth1", "map-wan_4" } ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname { "eth1", "map-wan_4" } counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_from_wan {
++		iifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_to_wan {
++		oifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		meta nfproto ipv4 meta l4proto icmp oifname "map-wan_4" counter portset ip to 192.0.2.66 ports { 5536-5551, 9632-9647, 13728-13743, 17824-17839, 21920-21935, 26016-26031, 30112-30127, 34208-34223, 38304-38319, 42400-42415, 46496-46511, 50592-50607, 54688-54703, 58784-58799, 62880-62895 } comment "!fw4: ubus:wan_4[map] nat 0"
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter portset ip to 192.0.2.66 ports { 5536-5551, 9632-9647, 13728-13743, 17824-17839, 21920-21935, 26016-26031, 30112-30127, 34208-34223, 38304-38319, 42400-42415, 46496-46511, 50592-50607, 54688-54703, 58784-58799, 62880-62895 } comment "!fw4: ubus:wan_4[map] nat 15"
++		meta nfproto ipv4 meta l4proto udp oifname "map-wan_4" counter portset ip to 192.0.2.66 ports { 5536-5551, 9632-9647, 13728-13743, 17824-17839, 21920-21935, 26016-26031, 30112-30127, 34208-34223, 38304-38319, 42400-42415, 46496-46511, 50592-50607, 54688-54703, 58784-58799, 62880-62895 } comment "!fw4: ubus:wan_4[map] nat 30"
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.70:9000-9015 comment "!fw4: ubus:wan_4[map] nat 45"
++		oifname "map-wan_4" ip daddr 192.0.0.0/29 counter accept comment "!fw4: ubus:wan_4[map] nat 46"
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.66:5000-5015 comment "!fw4: UCI like map"
++		oifname { "eth1", "map-wan_4" } jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta l4proto tcp ip daddr 203.0.113.0/24 counter portset ip to 192.0.2.66 ports { 6000-6015, 7000-7015 } comment "!fw4: UCI pair"
++		meta l4proto tcp ip daddr 198.51.100.0/24 counter snat 192.0.2.66:8000-8015 comment "!fw4: UCI single"
++		meta nfproto ipv4 meta l4proto udp counter snat 192.0.2.67:1000-1999 comment "!fw4: Plain 1"
++		meta nfproto ipv4 meta l4proto udp counter snat 192.0.2.67:3000-3999 comment "!fw4: Plain 2"
++		meta nfproto ipv6 meta l4proto tcp counter snat [2001:db8::1]:1000-1999 comment "!fw4: V6 1"
++		meta nfproto ipv6 meta l4proto tcp counter snat [2001:db8::1]:3000-3999 comment "!fw4: V6 2"
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
+diff --git a/tests/03_rules/17_snat_portset_255 b/tests/03_rules/17_snat_portset_255
+new file mode 100644
+index 0000000..f14c631
+--- /dev/null
++++ b/tests/03_rules/17_snat_portset_255
+@@ -0,0 +1,2583 @@
++Testing that 255 port sets (PSID offset 8) are merged without truncation.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_br-lan_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_map-wan_4_flags.txt --
++0x1103
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "lan",
++			"up": true,
++			"l3_device": "br-lan",
++			"proto": "static",
++			"device": "br-lan",
++			"ipv4-address": [
++				{
++					"address": "192.168.1.1",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan",
++			"up": true,
++			"l3_device": "eth1",
++			"proto": "dhcp",
++			"device": "eth1",
++			"ipv4-address": [
++				{
++					"address": "10.11.12.194",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan_4",
++			"up": true,
++			"l3_device": "map-wan_4",
++			"proto": "map",
++			"device": "map-wan_4",
++			"data": {
++				"zone": "wan",
++				"firewall": [
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "304-319"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "560-575"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "816-831"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "1072-1087"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "1328-1343"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "1584-1599"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "1840-1855"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "2096-2111"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "2352-2367"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "2608-2623"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "2864-2879"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "3120-3135"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "3376-3391"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "3632-3647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "3888-3903"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "4144-4159"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "4400-4415"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "4656-4671"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "4912-4927"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5168-5183"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5424-5439"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5680-5695"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5936-5951"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "6192-6207"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "6448-6463"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "6704-6719"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "6960-6975"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "7216-7231"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "7472-7487"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "7728-7743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "7984-7999"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "8240-8255"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "8496-8511"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "8752-8767"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9008-9023"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9264-9279"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9520-9535"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9776-9791"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "10032-10047"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "10288-10303"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "10544-10559"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "10800-10815"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "11056-11071"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "11312-11327"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "11568-11583"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "11824-11839"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "12080-12095"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "12336-12351"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "12592-12607"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "12848-12863"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13104-13119"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13360-13375"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13616-13631"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13872-13887"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "14128-14143"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "14384-14399"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "14640-14655"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "14896-14911"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "15152-15167"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "15408-15423"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "15664-15679"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "15920-15935"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "16176-16191"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "16432-16447"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "16688-16703"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "16944-16959"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17200-17215"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17456-17471"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17712-17727"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17968-17983"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "18224-18239"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "18480-18495"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "18736-18751"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "18992-19007"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "19248-19263"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "19504-19519"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "19760-19775"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "20016-20031"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "20272-20287"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "20528-20543"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "20784-20799"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21040-21055"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21296-21311"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21552-21567"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "21808-21823"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "22064-22079"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "22320-22335"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "22576-22591"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "22832-22847"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "23088-23103"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "23344-23359"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "23600-23615"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "23856-23871"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "24112-24127"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "24368-24383"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "24624-24639"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "24880-24895"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "25136-25151"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "25392-25407"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "25648-25663"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "25904-25919"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26160-26175"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26416-26431"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26672-26687"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "26928-26943"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "27184-27199"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "27440-27455"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "27696-27711"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "27952-27967"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "28208-28223"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "28464-28479"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "28720-28735"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "28976-28991"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "29232-29247"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "29488-29503"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "29744-29759"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30000-30015"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30256-30271"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30512-30527"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "30768-30783"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "31024-31039"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "31280-31295"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "31536-31551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "31792-31807"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "32048-32063"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "32304-32319"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "32560-32575"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "32816-32831"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "33072-33087"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "33328-33343"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "33584-33599"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "33840-33855"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34096-34111"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34352-34367"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34608-34623"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "34864-34879"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "35120-35135"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "35376-35391"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "35632-35647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "35888-35903"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "36144-36159"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "36400-36415"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "36656-36671"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "36912-36927"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "37168-37183"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "37424-37439"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "37680-37695"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "37936-37951"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38192-38207"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38448-38463"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38704-38719"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "38960-38975"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "39216-39231"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "39472-39487"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "39728-39743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "39984-39999"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "40240-40255"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "40496-40511"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "40752-40767"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "41008-41023"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "41264-41279"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "41520-41535"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "41776-41791"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42032-42047"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42288-42303"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42544-42559"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "42800-42815"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "43056-43071"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "43312-43327"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "43568-43583"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "43824-43839"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "44080-44095"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "44336-44351"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "44592-44607"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "44848-44863"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "45104-45119"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "45360-45375"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "45616-45631"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "45872-45887"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46128-46143"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46384-46399"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46640-46655"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "46896-46911"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "47152-47167"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "47408-47423"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "47664-47679"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "47920-47935"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "48176-48191"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "48432-48447"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "48688-48703"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "48944-48959"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "49200-49215"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "49456-49471"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "49712-49727"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "49968-49983"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50224-50239"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50480-50495"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50736-50751"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "50992-51007"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "51248-51263"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "51504-51519"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "51760-51775"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "52016-52031"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "52272-52287"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "52528-52543"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "52784-52799"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "53040-53055"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "53296-53311"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "53552-53567"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "53808-53823"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54064-54079"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54320-54335"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54576-54591"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "54832-54847"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "55088-55103"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "55344-55359"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "55600-55615"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "55856-55871"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "56112-56127"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "56368-56383"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "56624-56639"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "56880-56895"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "57136-57151"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "57392-57407"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "57648-57663"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "57904-57919"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58160-58175"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58416-58431"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58672-58687"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "58928-58943"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "59184-59199"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "59440-59455"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "59696-59711"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "59952-59967"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "60208-60223"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "60464-60479"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "60720-60735"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "60976-60991"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "61232-61247"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "61488-61503"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "61744-61759"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62000-62015"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62256-62271"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62512-62527"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "62768-62783"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "63024-63039"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "63280-63295"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "63536-63551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "63792-63807"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "64048-64063"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "64304-64319"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "64560-64575"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "64816-64831"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "65072-65087"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "65328-65343"
++					}
++				]
++			}
++		}
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{}
++	],
++	"zone": [
++		{
++			"name": "lan",
++			"network": "lan",
++			"input": "ACCEPT",
++			"output": "ACCEPT",
++			"forward": "ACCEPT"
++		},
++		{
++			"name": "wan",
++			"network": "wan",
++			"input": "REJECT",
++			"output": "ACCEPT",
++			"forward": "REJECT",
++			"masq": "1"
++		}
++	],
++	"forwarding": [
++		{
++			"src": "lan",
++			"dest": "wan"
++		}
++	]
++}
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_chain_inet_fw4-test_c_type_nat_hook_postrouting_priority_100_add_rule_inet_fw4-test_c_meta_l4proto_tcp_portset_ip_to_192_0_2_1_ports_1024-1031_2048-2055_2_1_echo_.txt --
++0
++-- End --
++
++-- Expect stderr --
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "br-lan" }
++	define lan_subnets = { 192.168.1.0/24 }
++
++	define wan_devices = { "eth1", "map-wan_4" }
++	define wan_subnets = { 10.11.12.0/24 }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "br-lan" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname { "eth1", "map-wan_4" } jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "br-lan" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname { "eth1", "map-wan_4" } jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "br-lan" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname { "eth1", "map-wan_4" } jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "br-lan" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_wan comment "!fw4: Accept lan to wan forwarding"
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		jump reject_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump reject_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname { "eth1", "map-wan_4" } ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname { "eth1", "map-wan_4" } counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_from_wan {
++		iifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_to_wan {
++		oifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter portset ip to 192.0.2.66 ports { 304-319, 560-575, 816-831, 1072-1087, 1328-1343, 1584-1599, 1840-1855, 2096-2111, 2352-2367, 2608-2623, 2864-2879, 3120-3135, 3376-3391, 3632-3647, 3888-3903, 4144-4159, 4400-4415, 4656-4671, 4912-4927, 5168-5183, 5424-5439, 5680-5695, 5936-5951, 6192-6207, 6448-6463, 6704-6719, 6960-6975, 7216-7231, 7472-7487, 7728-7743, 7984-7999, 8240-8255, 8496-8511, 8752-8767, 9008-9023, 9264-9279, 9520-9535, 9776-9791, 10032-10047, 10288-10303, 10544-10559, 10800-10815, 11056-11071, 11312-11327, 11568-11583, 11824-11839, 12080-12095, 12336-12351, 12592-12607, 12848-12863, 13104-13119, 13360-13375, 13616-13631, 13872-13887, 14128-14143, 14384-14399, 14640-14655, 14896-14911, 15152-15167, 15408-15423, 15664-15679, 15920-15935, 16176-16191, 16432-16447, 16688-16703, 16944-16959, 17200-17215, 17456-17471, 17712-17727, 17968-17983, 18224-18239, 18480-18495, 18736-18751, 18992-19007, 19248-19263, 19504-19519, 19760-19775, 20016-20031, 20272-20287, 20528-20543, 20784-20799, 21040-21055, 21296-21311, 21552-21567, 21808-21823, 22064-22079, 22320-22335, 22576-22591, 22832-22847, 23088-23103, 23344-23359, 23600-23615, 23856-23871, 24112-24127, 24368-24383, 24624-24639, 24880-24895, 25136-25151, 25392-25407, 25648-25663, 25904-25919, 26160-26175, 26416-26431, 26672-26687, 26928-26943, 27184-27199, 27440-27455, 27696-27711, 27952-27967, 28208-28223, 28464-28479, 28720-28735, 28976-28991, 29232-29247, 29488-29503, 29744-29759, 30000-30015, 30256-30271, 30512-30527, 30768-30783, 31024-31039, 31280-31295, 31536-31551, 31792-31807, 32048-32063, 32304-32319, 32560-32575, 32816-32831, 33072-33087, 33328-33343, 33584-33599, 33840-33855, 34096-34111, 34352-34367, 34608-34623, 34864-34879, 35120-35135, 35376-35391, 35632-35647, 35888-35903, 36144-36159, 36400-36415, 36656-36671, 36912-36927, 37168-37183, 37424-37439, 37680-37695, 37936-37951, 38192-38207, 38448-38463, 38704-38719, 38960-38975, 39216-39231, 39472-39487, 39728-39743, 39984-39999, 40240-40255, 40496-40511, 40752-40767, 41008-41023, 41264-41279, 41520-41535, 41776-41791, 42032-42047, 42288-42303, 42544-42559, 42800-42815, 43056-43071, 43312-43327, 43568-43583, 43824-43839, 44080-44095, 44336-44351, 44592-44607, 44848-44863, 45104-45119, 45360-45375, 45616-45631, 45872-45887, 46128-46143, 46384-46399, 46640-46655, 46896-46911, 47152-47167, 47408-47423, 47664-47679, 47920-47935, 48176-48191, 48432-48447, 48688-48703, 48944-48959, 49200-49215, 49456-49471, 49712-49727, 49968-49983, 50224-50239, 50480-50495, 50736-50751, 50992-51007, 51248-51263, 51504-51519, 51760-51775, 52016-52031, 52272-52287, 52528-52543, 52784-52799, 53040-53055, 53296-53311, 53552-53567, 53808-53823, 54064-54079, 54320-54335, 54576-54591, 54832-54847, 55088-55103, 55344-55359, 55600-55615, 55856-55871, 56112-56127, 56368-56383, 56624-56639, 56880-56895, 57136-57151, 57392-57407, 57648-57663, 57904-57919, 58160-58175, 58416-58431, 58672-58687, 58928-58943, 59184-59199, 59440-59455, 59696-59711, 59952-59967, 60208-60223, 60464-60479, 60720-60735, 60976-60991, 61232-61247, 61488-61503, 61744-61759, 62000-62015, 62256-62271, 62512-62527, 62768-62783, 63024-63039, 63280-63295, 63536-63551, 63792-63807, 64048-64063, 64304-64319, 64560-64575, 64816-64831, 65072-65087, 65328-65343 } comment "!fw4: ubus:wan_4[map] nat 0"
++		oifname { "eth1", "map-wan_4" } jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
+diff --git a/tests/03_rules/18_snat_portset_unavailable b/tests/03_rules/18_snat_portset_unavailable
+new file mode 100644
+index 0000000..60fe63b
+--- /dev/null
++++ b/tests/03_rules/18_snat_portset_unavailable
+@@ -0,0 +1,357 @@
++Testing that, when nft lacks the portset statement (stock nft 1.1.1 reports
++"No symbol type information"), groups of more than one port set are skipped
++with a warning while groups of one keep their snat.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_br-lan_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_map-wan_4_flags.txt --
++0x1103
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "lan",
++			"up": true,
++			"l3_device": "br-lan",
++			"proto": "static",
++			"device": "br-lan",
++			"ipv4-address": [
++				{
++					"address": "192.168.1.1",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan",
++			"up": true,
++			"l3_device": "eth1",
++			"proto": "dhcp",
++			"device": "eth1",
++			"ipv4-address": [
++				{
++					"address": "10.11.12.194",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan_4",
++			"up": true,
++			"l3_device": "map-wan_4",
++			"proto": "map",
++			"device": "map-wan_4",
++			"data": {
++				"zone": "wan",
++				"firewall": [
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"connlimit_ports": true,
++						"snat_ip": "192.0.2.70",
++						"snat_port": "9000-9015"
++					}
++				]
++			}
++		}
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{}
++	],
++	"zone": [
++		{
++			"name": "lan",
++			"network": "lan",
++			"input": "ACCEPT",
++			"output": "ACCEPT",
++			"forward": "ACCEPT"
++		},
++		{
++			"name": "wan",
++			"network": "wan",
++			"input": "REJECT",
++			"output": "ACCEPT",
++			"forward": "REJECT",
++			"masq": "1"
++		}
++	],
++	"forwarding": [
++		{
++			"src": "lan",
++			"dest": "wan"
++		}
++	]
++}
++-- End --
++
++-- File fs/popen~_usr_sbin_nft_-c_add_table_inet_fw4-test_add_chain_inet_fw4-test_c_type_nat_hook_postrouting_priority_100_add_rule_inet_fw4-test_c_meta_l4proto_tcp_portset_ip_to_192_0_2_1_ports_1024-1031_2048-2055_2_1_echo_.txt --
++Error: No symbol type information
++add table inet fw4-test; add chain inet fw4-test c { type nat hook postrouting priority 100; }; add rule inet fw4-test c meta l4proto tcp portset ip to 192.0.2.1 ports { 1024-1031, 2048-2055 }
++                                                                                                                                          ^^^^^^^
++1
++-- End --
++
++-- Expect stderr --
++[!] NAT 'ubus:wan_4[map] nat 0' port sets require the unavailable nft portset statement (nft), skipping
++[!] NAT 'ubus:wan_4[map] nat 3' port sets require the unavailable nft portset statement (nft), skipping
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "br-lan" }
++	define lan_subnets = { 192.168.1.0/24 }
++
++	define wan_devices = { "eth1", "map-wan_4" }
++	define wan_subnets = { 10.11.12.0/24 }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "br-lan" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname { "eth1", "map-wan_4" } jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "br-lan" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname { "eth1", "map-wan_4" } jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "br-lan" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname { "eth1", "map-wan_4" } jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "br-lan" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_wan comment "!fw4: Accept lan to wan forwarding"
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		jump reject_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump reject_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname { "eth1", "map-wan_4" } ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname { "eth1", "map-wan_4" } counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_from_wan {
++		iifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_to_wan {
++		oifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.70:9000-9015 comment "!fw4: ubus:wan_4[map] nat 6"
++		oifname { "eth1", "map-wan_4" } jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --
+diff --git a/tests/03_rules/19_snat_without_portset b/tests/03_rules/19_snat_without_portset
+new file mode 100644
+index 0000000..a33d560
+--- /dev/null
++++ b/tests/03_rules/19_snat_without_portset
+@@ -0,0 +1,431 @@
++Testing that MAP-E style nat sections without connlimit_ports render exactly
++as in the unpatched firewall4 (expected stdout rendered by firewall4 18fc0ead),
++and that no portset probe runs.
++
++-- Testcase --
++{%
++	include("./root/usr/share/firewall4/main.uc", {
++		getenv: function(varname) {
++			switch (varname) {
++			case 'ACTION':
++				return 'print';
++			}
++		}
++	})
++%}
++-- End --
++
++-- File uci/helpers.json --
++{}
++-- End --
++
++-- File fs/open~_sys_class_net_br-lan_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_eth1_flags.txt --
++0x1103
++-- End --
++
++-- File fs/open~_sys_class_net_map-wan_4_flags.txt --
++0x1103
++-- End --
++
++-- File ubus/network.interface~dump.json --
++{
++	"interface": [
++		{
++			"interface": "lan",
++			"up": true,
++			"l3_device": "br-lan",
++			"proto": "static",
++			"device": "br-lan",
++			"ipv4-address": [
++				{
++					"address": "192.168.1.1",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan",
++			"up": true,
++			"l3_device": "eth1",
++			"proto": "dhcp",
++			"device": "eth1",
++			"ipv4-address": [
++				{
++					"address": "10.11.12.194",
++					"mask": 24
++				}
++			],
++			"data": {}
++		},
++		{
++			"interface": "wan_4",
++			"up": true,
++			"l3_device": "map-wan_4",
++			"proto": "map",
++			"device": "map-wan_4",
++			"data": {
++				"zone": "wan",
++				"firewall": [
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "tcp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17824-17839"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "5536-5551"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "9632-9647"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "13728-13743"
++					},
++					{
++						"type": "nat",
++						"target": "SNAT",
++						"family": "inet",
++						"proto": "udp",
++						"snat_ip": "192.0.2.66",
++						"snat_port": "17824-17839"
++					}
++				]
++			}
++		}
++	]
++}
++-- End --
++
++-- File uci/firewall.json --
++{
++	"defaults": [
++		{}
++	],
++	"zone": [
++		{
++			"name": "lan",
++			"network": "lan",
++			"input": "ACCEPT",
++			"output": "ACCEPT",
++			"forward": "ACCEPT"
++		},
++		{
++			"name": "wan",
++			"network": "wan",
++			"input": "REJECT",
++			"output": "ACCEPT",
++			"forward": "REJECT",
++			"masq": "1"
++		}
++	],
++	"forwarding": [
++		{
++			"src": "lan",
++			"dest": "wan"
++		}
++	],
++	"nat": [
++		{
++			"name": "Plain 0",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "5536-5551"
++		},
++		{
++			"name": "Plain 1",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "9632-9647"
++		},
++		{
++			"name": "Plain 2",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "13728-13743"
++		},
++		{
++			"name": "Plain 3",
++			"src": "wan",
++			"proto": "tcp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "17824-17839"
++		},
++		{
++			"name": "Plain 4",
++			"src": "wan",
++			"proto": "udp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "5536-5551"
++		},
++		{
++			"name": "Plain 5",
++			"src": "wan",
++			"proto": "udp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "9632-9647"
++		},
++		{
++			"name": "Plain 6",
++			"src": "wan",
++			"proto": "udp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "13728-13743"
++		},
++		{
++			"name": "Plain 7",
++			"src": "wan",
++			"proto": "udp",
++			"target": "SNAT",
++			"snat_ip": "192.0.2.67",
++			"snat_port": "17824-17839"
++		}
++	]
++}
++-- End --
++
++-- Expect stderr --
++-- End --
++
++-- Expect stdout --
++table inet fw4
++flush table inet fw4
++
++table inet fw4 {
++	#
++	# Defines
++	#
++
++	define lan_devices = { "br-lan" }
++	define lan_subnets = { 192.168.1.0/24 }
++
++	define wan_devices = { "eth1", "map-wan_4" }
++	define wan_subnets = { 10.11.12.0/24 }
++
++
++	#
++	# User includes
++	#
++
++	include "/etc/nftables.d/*.nft"
++
++
++	#
++	# Filter rules
++	#
++
++	chain input {
++		type filter hook input priority filter; policy drop;
++
++		iif "lo" accept comment "!fw4: Accept traffic from loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle inbound flows"
++		iifname "br-lan" jump input_lan comment "!fw4: Handle lan IPv4/IPv6 input traffic"
++		iifname { "eth1", "map-wan_4" } jump input_wan comment "!fw4: Handle wan IPv4/IPv6 input traffic"
++	}
++
++	chain forward {
++		type filter hook forward priority filter; policy drop;
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle forwarded flows"
++		iifname "br-lan" jump forward_lan comment "!fw4: Handle lan IPv4/IPv6 forward traffic"
++		iifname { "eth1", "map-wan_4" } jump forward_wan comment "!fw4: Handle wan IPv4/IPv6 forward traffic"
++	}
++
++	chain output {
++		type filter hook output priority filter; policy drop;
++
++		oif "lo" accept comment "!fw4: Accept traffic towards loopback"
++
++		ct state vmap { established : accept, related : accept } comment "!fw4: Handle outbound flows"
++		oifname "br-lan" jump output_lan comment "!fw4: Handle lan IPv4/IPv6 output traffic"
++		oifname { "eth1", "map-wan_4" } jump output_wan comment "!fw4: Handle wan IPv4/IPv6 output traffic"
++	}
++
++	chain prerouting {
++		type filter hook prerouting priority filter; policy accept;
++		iifname "br-lan" jump helper_lan comment "!fw4: Handle lan IPv4/IPv6 helper assignment"
++	}
++
++	chain handle_reject {
++		meta l4proto tcp reject with tcp reset comment "!fw4: Reject TCP traffic"
++		reject with icmpx type port-unreachable comment "!fw4: Reject any other traffic"
++	}
++
++	chain input_lan {
++		jump accept_from_lan
++	}
++
++	chain output_lan {
++		jump accept_to_lan
++	}
++
++	chain forward_lan {
++		jump accept_to_wan comment "!fw4: Accept lan to wan forwarding"
++		jump accept_to_lan
++	}
++
++	chain helper_lan {
++	}
++
++	chain accept_from_lan {
++		iifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain accept_to_lan {
++		oifname "br-lan" counter accept comment "!fw4: accept lan IPv4/IPv6 traffic"
++	}
++
++	chain input_wan {
++		jump reject_from_wan
++	}
++
++	chain output_wan {
++		jump accept_to_wan
++	}
++
++	chain forward_wan {
++		jump reject_to_wan
++	}
++
++	chain accept_to_wan {
++		meta nfproto ipv4 oifname { "eth1", "map-wan_4" } ct state invalid counter drop comment "!fw4: Prevent NAT leakage"
++		oifname { "eth1", "map-wan_4" } counter accept comment "!fw4: accept wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_from_wan {
++		iifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++	chain reject_to_wan {
++		oifname { "eth1", "map-wan_4" } counter jump handle_reject comment "!fw4: reject wan IPv4/IPv6 traffic"
++	}
++
++
++	#
++	# NAT rules
++	#
++
++	chain dstnat {
++		type nat hook prerouting priority dstnat; policy accept;
++	}
++
++	chain srcnat {
++		type nat hook postrouting priority srcnat; policy accept;
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.66:5536-5551 comment "!fw4: ubus:wan_4[map] nat 0"
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.66:9632-9647 comment "!fw4: ubus:wan_4[map] nat 1"
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.66:13728-13743 comment "!fw4: ubus:wan_4[map] nat 2"
++		meta nfproto ipv4 meta l4proto tcp oifname "map-wan_4" counter snat 192.0.2.66:17824-17839 comment "!fw4: ubus:wan_4[map] nat 3"
++		meta nfproto ipv4 meta l4proto udp oifname "map-wan_4" counter snat 192.0.2.66:5536-5551 comment "!fw4: ubus:wan_4[map] nat 4"
++		meta nfproto ipv4 meta l4proto udp oifname "map-wan_4" counter snat 192.0.2.66:9632-9647 comment "!fw4: ubus:wan_4[map] nat 5"
++		meta nfproto ipv4 meta l4proto udp oifname "map-wan_4" counter snat 192.0.2.66:13728-13743 comment "!fw4: ubus:wan_4[map] nat 6"
++		meta nfproto ipv4 meta l4proto udp oifname "map-wan_4" counter snat 192.0.2.66:17824-17839 comment "!fw4: ubus:wan_4[map] nat 7"
++		oifname { "eth1", "map-wan_4" } jump srcnat_wan comment "!fw4: Handle wan IPv4/IPv6 srcnat traffic"
++	}
++
++	chain srcnat_wan {
++		meta nfproto ipv4 meta l4proto tcp counter snat 192.0.2.67:5536-5551 comment "!fw4: Plain 0"
++		meta nfproto ipv4 meta l4proto tcp counter snat 192.0.2.67:9632-9647 comment "!fw4: Plain 1"
++		meta nfproto ipv4 meta l4proto tcp counter snat 192.0.2.67:13728-13743 comment "!fw4: Plain 2"
++		meta nfproto ipv4 meta l4proto tcp counter snat 192.0.2.67:17824-17839 comment "!fw4: Plain 3"
++		meta nfproto ipv4 meta l4proto udp counter snat 192.0.2.67:5536-5551 comment "!fw4: Plain 4"
++		meta nfproto ipv4 meta l4proto udp counter snat 192.0.2.67:9632-9647 comment "!fw4: Plain 5"
++		meta nfproto ipv4 meta l4proto udp counter snat 192.0.2.67:13728-13743 comment "!fw4: Plain 6"
++		meta nfproto ipv4 meta l4proto udp counter snat 192.0.2.67:17824-17839 comment "!fw4: Plain 7"
++		meta nfproto ipv4 masquerade comment "!fw4: Masquerade IPv4 wan traffic"
++	}
++
++
++	#
++	# Raw rules (notrack)
++	#
++
++	chain raw_prerouting {
++		type filter hook prerouting priority raw; policy accept;
++	}
++
++	chain raw_output {
++		type filter hook output priority raw; policy accept;
++	}
++
++
++	#
++	# Mangle rules
++	#
++
++	chain mangle_prerouting {
++		type filter hook prerouting priority mangle; policy accept;
++	}
++
++	chain mangle_postrouting {
++		type filter hook postrouting priority mangle; policy accept;
++	}
++
++	chain mangle_input {
++		type filter hook input priority mangle; policy accept;
++	}
++
++	chain mangle_output {
++		type route hook output priority mangle; policy accept;
++	}
++
++	chain mangle_forward {
++		type filter hook forward priority mangle; policy accept;
++	}
++}
++-- End --

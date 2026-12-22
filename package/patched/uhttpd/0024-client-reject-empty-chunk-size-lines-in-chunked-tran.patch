@@ -1,0 +1,68 @@
+From f5d24155f4412d95a8fe2875af86efd3791bda81 Mon Sep 17 00:00:00 2001
+From: Jo-Philipp Wich <jo@mein.io>
+Date: Fri, 24 Jul 2026 01:41:23 +0200
+Subject: [PATCH 24/34] client: reject empty chunk size lines in chunked
+ transfer parsing
+
+When strtol() is given an empty string (no hex digits), it returns 0
+and sets the end pointer to the start of the string. This is
+indistinguishable from a valid 0-size final chunk (0\r\n\r\n),
+causing uhttpd to incorrectly terminate chunked message bodies on
+\r\n\r\n instead of 0\r\n\r\n.
+
+This was reported in GitHub issue #10. The fix adds a check for
+sep == buf + offset (no characters parsed by strtol) to the invalid
+chunk length condition. It also saves the original sep from strstr()
+in a separate 'end' variable and uses it for ustream_consume() calls,
+ensuring the correct number of bytes is consumed in both error and
+success paths.
+
+Fixes: https://github.com/openwrt/uhttpd/issues/10
+---
+ client.c | 14 ++++++++++----
+ 1 file changed, 10 insertions(+), 4 deletions(-)
+
+diff --git a/client.c b/client.c
+index 9f54d00..13ee313 100644
+--- a/client.c
++++ b/client.c
+@@ -477,6 +477,7 @@ void client_poll_post_data(struct client *cl)
+ 
+ 	while (1) {
+ 		char *sep;
++		char *end;
+ 		long chunk_len;
+ 		int offset = 0;
+ 		int cur_len;
+@@ -526,14 +527,19 @@ void client_poll_post_data(struct client *cl)
+ 		if (!sep)
+ 			break;
+ 
++		end = sep;
+ 		*sep = 0;
+ 
+ 		errno = 0;
+ 		chunk_len = strtol(buf + offset, &sep, 16);
+ 
+-		/* invalid chunk length */
+-		if ((sep && *sep) || errno || chunk_len < 0 || chunk_len > INT_MAX) {
+-			ustream_consume(cl->us, sep + 2 - buf);
++		/* invalid chunk length, including an empty chunk size line
++		 * (strtol returns 0 with sep pointing to the start of the
++		 * string when no hex digits are present, which would be
++		 * indistinguishable from a valid 0-size final chunk) */
++		if (sep == buf + offset || (sep && *sep) || errno ||
++		    chunk_len < 0 || chunk_len > INT_MAX) {
++			ustream_consume(cl->us, end + 2 - buf);
+ 			r->content_length = 0;
+ 			r->transfer_chunked = 0;
+ 			/* The remaining buffered body is left unconsumed and its
+@@ -546,7 +552,7 @@ void client_poll_post_data(struct client *cl)
+ 
+ 		if (r->transfer_chunked < 2)
+ 			r->transfer_chunked++;
+-		ustream_consume(cl->us, sep + 2 - buf);
++		ustream_consume(cl->us, end + 2 - buf);
+ 		r->content_length = (int)chunk_len;
+ 
+ 		/* empty chunk == eof */

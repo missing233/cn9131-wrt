@@ -1,0 +1,192 @@
+diff -ruN a/bridge_track.c b/bridge_track.c
+--- a/bridge_track.c
++++ b/bridge_track.c
+@@ -742,3 +742,68 @@
+     }
+     return 0;
+ }
++
++static const char *const port_role_name[] = {
++	[roleDisabled] = "disabled",
++	[roleRoot] = "root",
++	[roleDesignated] = "designated",
++	[roleAlternate] = "alternate",
++	[roleBackup] = "backup",
++	[roleMaster] = "master",
++};
++
++static const char *const port_state_name[] = {
++	[BR_STATE_DISABLED] = "disabled",
++	[BR_STATE_LISTENING] = "listening",
++	[BR_STATE_LEARNING] = "learning",
++	[BR_STATE_FORWARDING] = "forwarding",
++	[BR_STATE_BLOCKING] = "blocking",
++};
++
++/* same format as the kernel's sysfs bridge_id */
++static void blobmsg_add_bridge_id(struct blob_buf *b, const char *name,
++				  bridge_identifier_t *id)
++{
++	__u8 *p = (__u8 *)id;
++	char buf[18];
++
++	snprintf(buf, sizeof(buf), "%02x%02x.%02x%02x%02x%02x%02x%02x",
++		 p[0], p[1], p[2], p[3], p[4], p[5], p[6], p[7]);
++	blobmsg_add_string(b, name, buf);
++}
++
++/* CIST status of one bridge (name) or of all; the caller holds the worker lock */
++int bridge_status(struct blob_buf *b, const char *name)
++{
++	CIST_BridgeStatus bs;
++	CIST_PortStatus ps;
++	bridge_t *br;
++	port_t *prt;
++	void *c, *ports, *pc;
++	bool found = false;
++
++	list_for_each_entry(br, &bridges, list)
++	{
++		if (name && strcmp(br->sysdeps.name, name))
++			continue;
++		found = true;
++		MSTP_IN_get_cist_bridge_status(br, &bs);
++		c = blobmsg_open_table(b, br->sysdeps.name);
++		blobmsg_add_bridge_id(b, "bridge_id", &bs.bridge_id);
++		blobmsg_add_bridge_id(b, "root_id", &bs.designated_root);
++		blobmsg_add_u32(b, "root_path_cost", bs.root_path_cost);
++		ports = blobmsg_open_table(b, "ports");
++		list_for_each_entry(prt, &br->ports, br_list)
++		{
++			MSTP_IN_get_cist_port_status(prt, &ps);
++			pc = blobmsg_open_table(b, prt->sysdeps.name);
++			blobmsg_add_string(b, "role", port_role_name[ps.role]);
++			blobmsg_add_string(b, "state", port_state_name[ps.state]);
++			blobmsg_add_u8(b, "edge", ps.oper_edge_port);
++			blobmsg_close_table(b, pc);
++		}
++		blobmsg_close_table(b, ports);
++		blobmsg_close_table(b, c);
++	}
++	return found ? 0 : -1;
++}
+diff -ruN a/bridge_track.h b/bridge_track.h
+--- a/bridge_track.h
++++ b/bridge_track.h
+@@ -21,9 +21,11 @@
+ #ifndef MSTPD_BRIDGE_TRACK_H
+ #define MSTPD_BRIDGE_TRACK_H
+ 
++#include <libubox/blobmsg.h>
+ #include "mstp.h"
+ 
+ int bridge_create(int bridge_idx, CIST_BridgeConfig *cfg);
++int bridge_status(struct blob_buf *b, const char *name);
+ void bridge_delete(int bridge_idx);
+ int bridge_track_fini(void);
+ 
+diff -ruN a/ubus.c b/ubus.c
+--- a/ubus.c
++++ b/ubus.c
+@@ -16,6 +16,7 @@
+ #include "config.h"
+ #include "mstp.h"
+ #include "worker.h"
++#include "bridge_track.h"
+ #include "ubus.h"
+ 
+ struct blob_buf b;
+@@ -150,9 +151,45 @@
+ 	return 0;
+ }
+ 
++enum bridge_status_attr {
++	BRIDGE_STATUS_NAME,
++	__BRIDGE_STATUS_MAX
++};
++
++static const struct blobmsg_policy bridge_status_policy[__BRIDGE_STATUS_MAX] = {
++	[BRIDGE_STATUS_NAME] = { "name", BLOBMSG_TYPE_STRING },
++};
++
++static int
++ubus_status(struct ubus_context *ctx, struct ubus_object *obj,
++	    struct ubus_request_data *req, const char *method,
++	    struct blob_attr *msg)
++{
++	struct blob_attr *tb[__BRIDGE_STATUS_MAX];
++	const char *name = NULL;
++	int ret;
++
++	blobmsg_parse(bridge_status_policy, __BRIDGE_STATUS_MAX, tb,
++		      blobmsg_data(msg), blobmsg_len(msg));
++
++	if (tb[BRIDGE_STATUS_NAME])
++		name = blobmsg_get_string(tb[BRIDGE_STATUS_NAME]);
++
++	blob_buf_init(&b, 0);
++	worker_lock();
++	ret = bridge_status(&b, name);
++	worker_unlock();
++
++	if (ret && name)
++		return UBUS_STATUS_NOT_FOUND;
++
++	return ubus_send_reply(ctx, req, b.head);
++}
++
+ static const struct ubus_method ustp_methods[] = {
+ 	UBUS_METHOD("add_bridge", ubus_add_bridge, bridge_config_policy),
+ 	UBUS_METHOD("bridge_state", ubus_bridge_state, bridge_state_policy),
++	UBUS_METHOD("status", ubus_status, bridge_status_policy),
+ };
+ 
+ static struct ubus_object_type ustp_object_type =
+diff -ruN a/worker.c b/worker.c
+--- a/worker.c
++++ b/worker.c
+@@ -26,6 +26,8 @@
+ static pthread_t w_thread;
+ static pthread_mutex_t w_lock = PTHREAD_MUTEX_INITIALIZER;
+ static pthread_cond_t w_cond = PTHREAD_COND_INITIALIZER;
++/* held while an event runs, so the main thread can read bridge state */
++static pthread_mutex_t w_state_lock = PTHREAD_MUTEX_INITIALIZER;
+ static LIST_HEAD(w_queue);
+ static struct uloop_timeout w_timer;
+ 
+@@ -86,7 +88,9 @@
+ 		if (ev->type == WORKER_EV_SHUTDOWN)
+ 			break;
+ 
++		worker_lock();
+ 		handle_worker_event(ev);
++		worker_unlock();
+ 	}
+ 
+ 	return NULL;
+@@ -132,4 +136,14 @@
+ 	pthread_mutex_unlock(&w_lock);
+ 
+ 	pthread_cond_signal(&w_cond);
++}
++
++void worker_lock(void)
++{
++	pthread_mutex_lock(&w_state_lock);
++}
++
++void worker_unlock(void)
++{
++	pthread_mutex_unlock(&w_state_lock);
+ }
+diff -ruN a/worker.h b/worker.h
+--- a/worker.h
++++ b/worker.h
+@@ -35,5 +35,7 @@
+ int worker_init(void);
+ void worker_cleanup(void);
+ void worker_queue_event(struct worker_event *ev);
++void worker_lock(void);
++void worker_unlock(void);
+ 
+ #endif

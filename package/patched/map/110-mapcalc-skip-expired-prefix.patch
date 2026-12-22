@@ -1,0 +1,29 @@
+--- a/mapcalc.c
++++ b/mapcalc.c
+@@ -53,12 +53,14 @@
+ enum {
+ 	PREFIX_ATTR_ADDRESS,
+ 	PREFIX_ATTR_MASK,
++	PREFIX_ATTR_VALID,
+ 	PREFIX_ATTR_MAX,
+ };
+ 
+ static const struct blobmsg_policy prefix_attrs[PREFIX_ATTR_MAX] = {
+ 	[PREFIX_ATTR_ADDRESS] = { .name = "address", .type = BLOBMSG_TYPE_STRING },
+ 	[PREFIX_ATTR_MASK] = { .name = "mask", .type = BLOBMSG_TYPE_INT32 },
++	[PREFIX_ATTR_VALID] = { .name = "valid", .type = BLOBMSG_TYPE_INT32 },
+ };
+ 
+ static int bmemcmp(const void *av, const void *bv, size_t bits)
+@@ -130,6 +132,11 @@
+ 		if (!ptb[PREFIX_ATTR_ADDRESS] || !ptb[PREFIX_ATTR_MASK])
+ 			continue;
+ 
++		/* A withdrawn prefix (lifetime 0) stays listed until netifd expires it; the remaining
++		 * lifetime is reported as valid_until - now, negative once past. */
++		if (ptb[PREFIX_ATTR_VALID] && (int32_t)blobmsg_get_u32(ptb[PREFIX_ATTR_VALID]) <= 0)
++			continue;
++
+ 		struct in6_addr prefix = IN6ADDR_ANY_INIT;
+ 		int mask = blobmsg_get_u32(ptb[PREFIX_ATTR_MASK]);
+ 		inet_pton(AF_INET6, blobmsg_get_string(ptb[PREFIX_ATTR_ADDRESS]), &prefix);
