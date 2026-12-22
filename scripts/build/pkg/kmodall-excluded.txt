@@ -1,0 +1,58 @@
+# Config symbols the full kmod feed never sets (kmodall.sh). One per line: <regex> <reason>.
+# Each was shown to change vmlinux or a structure vendor binaries use (byte-for-byte vmlinux comparison runs) or was
+# left out by decision; the full-feed experiment does not retry them.
+CRYPTO_USER                 struct net gains crypto_nlsk
+TLS|TLS_DEVICE              struct netns_mib gains tls_statistics; STREAM_PARSER built in
+MACSEC                      net_device/phy_device gain macsec_ops
+ZRAM|ZSMALLOC               zone_stat_item gains NR_ZSPAGES, 2181 objects
+NETFILTER_XT_MATCH_CGROUP   selects CGROUP_NET_CLASSID: net_cls controller, struct sock_cgroup_data
+BTRFS_FS                    selects BLK_CGROUP_PUNT_BIO, built-in block code
+NFS_.*|NFSD.*|SUNRPC.*|LOCKD  SUNRPC selects NET_HANDSHAKE (built in), NFS_V4_2 builds nfs_ssc into vmlinux
+IKCONFIG|IKCONFIG_PROC      not wanted: exposes the kernel configuration
+USB_UAS                     changes built-in usb-storage (storage_probe, unusual_uas table)
+USB_STORAGE_.*              ums sub-drivers change built-in usual-tables.o
+IP_SCTP|SCTP_.*             struct net gains netns_sctp, sk_buff csum_not_inet; left out by decision
+OPENVSWITCH.*               selects NF_CONNTRACK_OVS/NF_NAT_OVS (nf_conntrack, vendor nf_nat); left out by decision
+NF_FLOW_TABLE.*|NFT_FLOW_OFFLOAD|NF_CONNTRACK_BRIDGE  flow tables change struct net and netns_ct and bypass the NPU offload; conntrack bridge excludes br_netfilter
+IP_VS.*                     struct net gains ipvs
+IPVLAN|IPVTAP|NET_VRF       select NET_L3_MASTER_DEV (net_device, fib)
+NETFILTER_XT_MATCH_CONNLABEL  NF_CONNTRACK_LABELS changes the nf_conn extensions
+NETFILTER_XT_TARGET_TRACE   sk_buff nf_trace bit
+NET_EMATCH.*                builds net/sched/ematch.o into vmlinux
+NET_CLS_ROUTE4              selects IP_ROUTE_CLASSID (struct rtable, fib)
+# Found by the full-feed experiment (kmodall.sh exp, $W/log/exp-r*.txt): vmlinux or a module of the
+# vendor configuration changes.
+KVM.*|HAVE_KVM.*|VIRTUALIZATION  KVM: PREEMPT_NOTIFIERS, KVM_XFER_TO_GUEST_WORK, GUEST_PERF_EVENTS change core code (551 objects)
+LWTUNNEL|LWTUNNEL_BPF       built-in lwtunnel, struct dst_entry users (473 objects)
+IEEE802154.*|6LOWPAN.*|MAC802154  net_device gains ieee802154_ptr / 6lowpan code in ipv6 (472 objects)
+CAN|CAN_.*                  net_device ml_priv type for CAN (472 objects)
+AX25|AX25_.*|HAMRADIO       net_device gains ax25_ptr (472 objects)
+ATALK                       net_device gains atalk_ptr (472 objects)
+NETCONSOLE.*|NETPOLL|NET_POLL_CONTROLLER  NETCONSOLE turns on NETPOLL: net_device npinfo, ndo_poll_controller (472 objects)
+FIREWIRE_NET                include/linux/if_arp.h and built-in net/ipv4/arp.c gain the FireWire hardware type (319 objects)
+USB_MON                     struct usb_bus gains monitor state (usbcore, usbnet, 44 objects)
+FSCACHE_STATS|NETFS_STATS   fscache/netfs objects of vendor modules (21 objects)
+IGB_HWMON|IXGBE_HWMON       vendor igb.ko / ixgbe.ko objects
+I2C_MUX|I2C_MUX_.*          vendor i2c-i801.ko and igb.ko objects
+HID_CP2112                  vendor hid.ko (hid-quirks table)
+ENCRYPTED_KEYS|TRUSTED_KEYS  turn the built-in DM_CRYPT (=y) into =m and change af_alg
+SSB_B43_PCI_BRIDGE          only for b43 (OpenWrt builds it from mac80211 backports, not provided); SSB itself is =m (selected by B44, verified)
+SFP                         vendor phylink objects
+B53|B53_.*|NET_DSA_.*       DSA switch drivers change the vendor dsa_core (net/dsa/port.o)
+NOP_USB_XCEIV|USB_DWC2_PCI  select USB_PHY/EXTCON: ehci-hcd/ohci-hcd change
+HYPERVISOR_GUEST|PARAVIRT.*|EISA|BROKEN|OF|OF_.*|MPTCP|CRYPTO_DEV_OMAP  dependency of a candidate that is built-in core code, another architecture, or marked broken; not set
+DRM|DRM_.*|FB_TFT.*|FB_BACKLIGHT|FB_DEFERRED_IO  DRM selects HDMI, KCMP, SYNC_FILE, DMA_SHARED_BUFFER, VIDEO_NOMODESET, FB_SYS_* (built in); FB_BACKLIGHT adds bl_dev to struct fb_info
+DMADEVICES|CRYPTO_DEV_SP_CCP|CRYPTO_DEV_CCP.*  DMA engine core and DW/HSU DMA built in (dmaengine.o, 8250_dma), vendor ccp.ko changes
+STMMAC_.*|DWMAC_.*          select RESET_CONTROLLER, MFD_SYSCON, REGMAP_MMIO (built in; libahci_platform, mdio_bus, i2c-designware change)
+SPI|SPI_.*                  SPI core is a bool: drivers/spi/spi.o, spi-mem.o built in
+VHOST|VHOST_.*              VHOST_TASK: kernel/vhost_task.o built in
+RFKILL|RFKILL_.*            vendor cfg80211.ko and ath9k objects change (rfkill hooks)
+NET_PKTGEN                  net/xfrm/xfrm_output.o (built in) changes
+LKDTM                       arch/x86/kernel/cpu/common.o (built in) changes
+PSTORE_.*                   fs/pstore/platform.o (built in) changes
+PCSPKR_PLATFORM             arch/x86/kernel/pcspeaker.o built in
+# "select:<SYMBOL>": every option that selects SYMBOL (directly or through other selects) is left out
+select:DMA_SHARED_BUFFER    bool selected by VIDEOBUF2_* (V4L2 capture drivers, uvcvideo, gspca): drivers/dma-buf built into vmlinux
+select:I2C_MUX              i2c-core-base.o (built in) gains the mux code
+select:CDROM               BLK_DEV_SR (SCSI CD-ROM) selects CDROM: built-in block/genhd.o, block/ioctl.o and vendor isofs/udf/hfs change
+PWM|PWM_.*|REGULATOR|REGULATOR_.*  bool subsystem cores: drivers/pwm/core.o, drivers/regulator/core.o, lib/linear_ranges.o built in (acpi bus, mmc, mfd-core change)

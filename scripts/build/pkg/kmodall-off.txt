@@ -1,0 +1,5 @@
+# Options of new subsystems the full kmod feed turns off explicitly (kmodall.sh), with the reason; like the
+# "-d" entries of kbuild.sh CONFIG_OPTS. Format: <SYMBOL> <reason>
+SND_CTL_FAST_LOOKUP  sound core option (default y) that selects XARRAY_MULTI: lib/xarray.c and every xarray user change
+MEDIA_SUBDRV_AUTOSELECT  media option (default y) that selects I2C_MUX: built-in i2c-core-base.o changes; tuners/decoders stay selectable one by one
+USB_EHCI_FSL  Freescale SoC EHCI glue: kmod-usb2 of 1.0.5 ships without it (kmods-spec.py PARTIAL); kept off so the 1.0.5 packages stay byte-identical

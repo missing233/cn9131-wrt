@@ -1,0 +1,148 @@
+wireguard-tools luci-proto-wireguard openvpn-openssl luci-app-openvpn tailscale zerotier xl2tpd ppp-mod-pptp ppp-mod-pppol2tp
+luci-proto-qmi luci-proto-ncm luci-proto-mbim luci-proto-3g luci-proto-modemmanager modemmanager uqmi umbim comgt comgt-ncm
+block-mount iptables-mod-tproxy iptables-mod-socket iptables-mod-extra iptables-mod-conntrack-extra iptables-mod-nat-extra
+iptables-mod-filter iptables-mod-ipopt iptables-mod-iprange iptables-mod-hashlimit iptables-mod-physdev iptables-mod-nflog
+iptables-mod-nfqueue iptables-mod-tee iptables-mod-ipsec ip6tables-mod-nat ip6tables-extra ipset sqm-scripts luci-app-sqm
+kmod-tun kmod-wireguard kmod-udptunnel4 kmod-udptunnel6 kmod-ipt-tproxy kmod-nf-tproxy kmod-ipt-socket kmod-nf-socket
+kmod-ipt-extra kmod-ipt-nat6 kmod-ipt-ipset kmod-macvlan kmod-veth kmod-vxlan kmod-l2tp kmod-l2tp-ip kmod-l2tp-eth
+kmod-pppol2tp kmod-pptp kmod-gre kmod-gre6 kmod-tcp-bbr kmod-sched-cake kmod-usb-storage kmod-usb-storage-uas
+kmod-usb-storage-extras kmod-usb-net-rndis kmod-usb-net-cdc-ether kmod-usb-net-qmi-wwan kmod-usb-net-cdc-ncm
+kmod-usb-net-huawei-cdc-ncm kmod-usb-net-cdc-mbim kmod-usb-net-ipheth kmod-usb-net-asix kmod-usb-net-asix-ax88179
+kmod-usb-net-rtl8152 kmod-usb-net-cdc-eem kmod-usb-net-cdc-subset kmod-usb-net-sierrawireless kmod-usb-serial-option
+kmod-usb-serial-qualcomm kmod-usb-serial-ch341 kmod-usb-serial-cp210x kmod-usb-serial-ftdi kmod-usb-serial-pl2303
+kmod-usb-acm kmod-usb-wdm kmod-usb-printer kmod-usb3 kmod-usb2 kmod-usb-ohci kmod-usb-uhci kmod-usb-hid
+kmod-fs-ext4 kmod-fs-vfat kmod-fs-exfat kmod-fs-ntfs3 kmod-fs-btrfs kmod-fs-xfs kmod-fs-f2fs kmod-fs-msdos kmod-fs-isofs
+kmod-fs-cifs kmod-fs-nfs kmod-fs-nfs-v4 kmod-fs-squashfs kmod-fs-autofs4 kmod-fuse
+kmod-nls-utf8 kmod-nls-cp437 kmod-nls-iso8859-1 kmod-nls-cp936 kmod-nls-cp950 kmod-nls-cp932 kmod-nls-cp949 kmod-nls-cp850
+kmod-nls-cp1250 kmod-nls-cp1251 kmod-nls-iso8859-15 kmod-nls-iso8859-2 kmod-nls-koi8r
+kmod-loop kmod-dummy kmod-ifb kmod-ipvlan kmod-bonding kmod-8021q kmod-macsec kmod-inet-diag kmod-ipip kmod-sit
+kmod-ip6-tunnel kmod-nf-nathelper kmod-nf-nathelper-extra kmod-br-netfilter kmod-nf-ipvs kmod-ipt-physdev kmod-ipt-nat
+kmod-ipt-raw kmod-ipt-raw6 kmod-ipt-nflog kmod-ipt-nfqueue kmod-ipt-hashlimit kmod-ipt-iprange kmod-ipt-cluster
+kmod-ipt-clusterip kmod-ipt-checksum kmod-ipt-led kmod-ipt-tee kmod-ipt-u32 kmod-ipt-filter kmod-ipt-ipopt
+kmod-ipt-conntrack-extra kmod-ipt-conntrack-label kmod-ipt-ipsec kmod-ipt-fuzzy kmod-ipt-debug kmod-ipt-account
+kmod-ipt-chaos kmod-ipt-coova kmod-ipt-geoip
+kmod-sched kmod-sched-core kmod-sched-connmark kmod-sched-ctinfo kmod-sched-flower kmod-sched-bpf kmod-netem kmod-sched-mqprio
+kmod-sched-act-police kmod-sched-act-sample kmod-sched-drr kmod-sched-fq-pie kmod-sched-pie kmod-sched-red kmod-sched-prio
+kmod-tcp-hybla kmod-tcp-scalable kmod-tcp-bbr kmod-mppe kmod-ppp kmod-pppoe kmod-pppox kmod-slip kmod-tls kmod-nat46
+kmod-wireguard kmod-crypto-lib-chacha20poly1305 kmod-crypto-lib-curve25519 kmod-crypto-gcm kmod-crypto-ccm
+kmod-crypto-user kmod-cryptodev kmod-crypto-chacha20poly1305 kmod-crypto-sha256 kmod-crypto-aead kmod-crypto-hw-ccp
+kmod-zram kmod-lib-lzo kmod-lib-lz4 kmod-lib-zstd kmod-tpm kmod-hwmon-core kmod-hwmon-nct6775 kmod-hwmon-k10temp kmod-gpio-button-hotplug
+kmod-button-hotplug kmod-usb-core kmod-scsi-core kmod-scsi-generic kmod-md-mod kmod-md-raid1 kmod-dm kmod-nbd kmod-ata-ahci
+kmod-mmc kmod-sdhci kmod-usb-net-cdc-ncm kmod-batman-adv kmod-ip-vti kmod-ip6-vti kmod-xfrm-interface kmod-nf-conntrack-netlink
+kmod-ikconfig kmod-veth kmod-mpls kmod-vrf kmod-ebtables kmod-ebtables-ipv4 kmod-ebtables-ipv6 kmod-ebtables-watchers
+kmod-bridge kmod-stp kmod-llc kmod-r8125 kmod-r8126 kmod-r8168 kmod-igc kmod-i40e kmod-ice kmod-e1000e kmod-igb kmod-ixgbe
+kmod-drm
+kmod-ebtables
+kmod-ip6-tunnel
+kmod-dma-buf
+kmod-crypto-manager
+kmod-ixgbe
+kmod-lib-zlib-deflate
+kmod-nfnetlink
+kmod-crypto-hash
+kmod-nf-reject6
+kmod-crypto-aead
+kmod-crypto-deflate
+kmod-crypto-md5
+kmod-lib-crc-ccitt
+kmod-drm-ttm-helper
+kmod-ipsec
+kmod-pppoe
+kmod-drm-kms-helper
+kmod-drm-buddy
+kmod-pcs-xpcs
+kmod-drm-exec
+kmod-pppox
+kmod-ipt-conntrack
+kmod-nf-reject
+kmod-nf-nat
+kmod-input-core
+kmod-crypto-crc32c
+kmod-backlight
+kmod-r8169
+kmod-mii
+kmod-crypto-hmac
+kmod-fb-sys-fops
+kmod-crypto-acompress
+kmod-lib-crc32c
+kmod-iptunnel
+kmod-i2c-core
+kmod-crypto-sha512
+kmod-fb
+kmod-drm-display-helper
+kmod-fs-vfat
+kmod-phy-realtek
+kmod-ipt-conntrack-extra
+kmod-nf-ipt
+kmod-fb-sys-ram
+kmod-ip6tables
+kmod-ipt-extra
+kmod-acpi-video
+kmod-lib-zlib-inflate
+kmod-hwmon-core
+kmod-nls-utf8
+kmod-drm-ttm
+kmod-nls-cp437
+kmod-crypto-cbc
+kmod-crypto-echainiv
+kmod-crypto-authenc
+kmod-nf-log
+kmod-fb-cfb-imgblt
+kmod-nf-log6
+kmod-tg3
+kmod-fb-cfb-copyarea
+kmod-fb-cfb-fillrect
+kmod-nf-conntrack-netlink
+kmod-crypto-geniv
+kmod-libphy
+kmod-crypto-des
+kmod-sit
+kmod-ipt-core
+kmod-e1000
+kmod-ipt-ipsec
+kmod-ppp
+kmod-drm-suballoc-helper
+kmod-pps
+kmod-ipt-ipset
+kmod-crypto-null
+kmod-phylink
+kmod-iptunnel4
+kmod-nf-conntrack
+kmod-iptunnel6
+kmod-ipsec4
+kmod-ipsec6
+kmod-arptables
+kmod-nf-ipt6
+kmod-forcedeth
+kmod-nls-iso8859-1
+kmod-amd-xgbe
+kmod-ipt-ipopt
+kmod-nat46
+kmod-ptp
+kmod-dwmac-intel
+kmod-crypto-rng
+kmod-nf-conntrack6
+kmod-drm-i915
+kmod-amazon-ena
+kmod-e1000e
+kmod-crypto-chacha20poly1305
+kmod-button-hotplug
+kmod-nls-base
+kmod-stmmac-core
+kmod-mdio
+kmod-igb
+kmod-igc
+kmod-nf-conncount
+kmod-bnx2
+kmod-i2c-algo-bit
+kmod-crypto-sha1
+kmod-crypto-sha3
+kmod-mdio-devres
+kmod-slhc
+kmod-sched-core
+kmod-ipt-nat
+
+proto-bonding luci-proto-bonding ss iptables-mod-rpfilter bridger comgt-directip libreswan mdadm libsctp ksmbd-server open-iscsi
+usbip usbip-client usbip-server luci-app-ledtrig-usbport openvswitch ppp-mod-pppoa zram-swap luci-proto-batman-adv ipvsadm
+kmod-nft-core kmod-nft-nat kmod-nft-fib kmod-nft-compat kmod-nft-socket kmod-nft-tproxy kmod-nft-queue kmod-nft-xfrm
+kmod-nft-connlimit kmod-nft-dup-inet kmod-nft-netdev kmod-nft-bridge kmod-nft-arp

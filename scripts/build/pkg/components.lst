@@ -1,0 +1,25 @@
+# OpenWrt components replaced by this project (checked at boot by component-check).
+# name|opkg package|version marker|file|file sha256 (- = version only)|hold(yes/no)|ipk copy on the device (for
+# recovery)
+netifd|netifd|+xgs|/sbin/netifd|-|yes|/usr/share/component-check/pkgs/netifd_2025.05.23~7901e66c-r1+xgs6_x86_64.ipk
+# firewall4, nftables-json, libnftnl11: package/patched/{firewall4,nftables,libnftnl}
+firewall4|firewall4|+xgs|/usr/share/ucode/fw4.uc|-|yes|/usr/share/component-check/pkgs/firewall4_2024.12.18~18fc0ead-r1+xgs1_x86_64.ipk
+nftables-json|nftables-json|+xgs|/usr/sbin/nft|-|yes|/usr/share/component-check/pkgs/nftables-json_1.1.1-r1+xgs1_x86_64.ipk
+libnftnl11|libnftnl11|+xgs|/usr/lib/libnftnl.so.11.6.0|-|yes|/usr/share/component-check/pkgs/libnftnl11_1.2.8-r1+xgs1_x86_64.ipk
+# luci-mod-status: package/patched/luci-mod-status
+luci-mod-status|luci-mod-status|+xgs|/www/luci-static/resources/view/status/include/29_ports.js|-|yes|/usr/share/component-check/pkgs/luci-mod-status_26.342.72844~3e7785d+xgs4_x86_64.ipk
+# luci-proto-ipv6: package/patched/luci-proto-ipv6
+luci-proto-ipv6|luci-proto-ipv6|+xgs|/www/luci-static/resources/protocol/map.js|-|yes|/usr/share/component-check/pkgs/luci-proto-ipv6_26.342.72844~3e7785d+xgs1_all.ipk
+# pbr: package/pbr
+pbr|pbr|+xgs|/etc/init.d/pbr|-|yes|/usr/share/component-check/pkgs/pbr_1.1.6-r22+xgs5_all.ipk
+# dnsmasq-full: package/patched/dnsmasq
+dnsmasq-full|dnsmasq-full|+xgs|/usr/sbin/dnsmasq|-|yes|/usr/share/component-check/pkgs/dnsmasq-full_2.93-r1+xgs2_x86_64.ipk
+# luci-app-pbr: package/luci-app-pbr
+luci-app-pbr|luci-app-pbr|+xgs|/www/luci-static/resources/view/pbr/overview.js|-|yes|/usr/share/component-check/pkgs/luci-app-pbr_1.1.6+xgs2_all.ipk
+# map: package/patched/map
+map|map|+xgs|/usr/sbin/mapcalc|-|yes|/usr/share/component-check/pkgs/map_7+xgs4_x86_64.ipk
+# odhcp6c: package/patched/odhcp6c (upstream 5212a10)
+odhcp6c|odhcp6c|+xgs|/usr/sbin/odhcp6c|-|yes|/usr/share/component-check/pkgs/odhcp6c_2024.09.25~b6ae9ffa-r2+xgs1_x86_64.ipk
+# uhttpd, uhttpd-mod-ubus: package/patched/uhttpd
+uhttpd|uhttpd|+xgs|/usr/sbin/uhttpd|-|yes|/usr/share/component-check/pkgs/uhttpd_2025.07.06~7e64e8ba-r6+xgs1_x86_64.ipk
+uhttpd-mod-ubus|uhttpd-mod-ubus|+xgs|/usr/lib/uhttpd_ubus.so|-|yes|/usr/share/component-check/pkgs/uhttpd-mod-ubus_2025.07.06~7e64e8ba-r6+xgs1_x86_64.ipk
