@@ -5,11 +5,28 @@ image supports both models.
 
 ## Hardware
 
+| | XGS 136 (older revision) | XGS 136 (newer revision) | XGS 138 |
+|---|---|---|---|
+| CPU | AMD Ryzen Embedded R1606G | AMD Ryzen Embedded R1600 | AMD Ryzen Embedded R1600 |
+| Cores / threads | 2 / 4 | 2 / 4 | 2 / 4 |
+| Fan controller, sensors | Nuvoton NCT6779D | Nuvoton NCT6797D | Nuvoton NCT6797D |
+| Switch ASIC ports | 8 x 1G RJ45, 2 x SFP | 8 x 1G RJ45, 2 x SFP | 4 x 1G RJ45 |
+| NPU ports | 2 x 1G RJ45, 2 x 2.5G RJ45 (PoE) | 2 x 1G RJ45, 2 x 2.5G RJ45 (PoE) | 2 x 2.5G RJ45 (PoE), 2 x 10G SFP+ |
+
+Common to all models:
+
 | Component | Description |
 |---|---|
-| Host | x86-64, runs OpenWrt with a 6.6.116 kernel |
-| Network processor | Marvell CN9131, runs the vendor Linux 4.14 and the USFP fast path |
-| Switch | Marvell 88E6193X, connected to the CN9131 |
+| Memory | 8 GB, 2 x 4 GB DDR4-2667 SO-DIMM |
+| Storage | 64 GB M.2 2242 SATA SSD |
+| Network processor (NPU) | Marvell CN9131, 4 Arm cores, connected to the CPU through PCIe |
+| NPU storage | 8 GB eMMC, SPI flash for U-Boot |
+| Switch ASIC | Marvell 88E6193X, connected to the CN9131 |
+| Ethernet PHY of the NPU RJ45 ports | Marvell AQR412C |
+| Serial console | 38400 baud |
+
+The host runs OpenWrt with a 6.6.116 kernel. The NPU runs the vendor Linux 4.14
+and the USFP fast path.
 
 ## Features
 
