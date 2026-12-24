@@ -22,6 +22,57 @@ image supports both models.
 - Configuration through the standard OpenWrt files. Connection tracking,
   nftables and tunnel devices remain native Linux.
 
+## Screenshots
+
+![Switch](docs/images/switch.png)
+
+![Status](docs/images/status-network.png)
+
+![TurboACC](docs/images/turboacc.png)
+
+## Performance
+
+TCP throughput measured with iperf3 against a host with a 10 Gbit/s network
+adapter. Values are TCP payload; about 9.4 Gbit/s is the limit of a 10 Gbit/s
+link with an MTU of 1500.
+
+XGS 138, firmware 1.0.9 series:
+
+| Path | Ports | Throughput |
+|---|---|---|
+| IPv4 NAT | 10G SFP+ | 9.41 Gbit/s |
+| IPv4 NAT, VLAN interface | 10G SFP+ | 9.36 Gbit/s |
+| IPv6 routing | 10G SFP+ | 9.28 Gbit/s |
+| PPPoE | 10G SFP+ | 9.2 Gbit/s up, 7.3 Gbit/s down (limited by the PPPoE server of the test setup) |
+| MAP-E | 10G SFP+ | 9.15 Gbit/s |
+| Bridge, F1 to F2 | 10G SFP+ | 9.32 Gbit/s |
+| DS-Lite | 2.5G | 2.28 Gbit/s |
+| Bridge, same VLAN | 2.5G | 2.35 Gbit/s |
+| IPv4 NAT | 1G switch port | 941 Mbit/s |
+
+In the routing tests, at most 0.022 % of the packets were processed by the host.
+
+Small packets, XGS 138, 64-byte frames, 1024 flows:
+
+| Path | Packet rate |
+|---|---|
+| Routing | 5.1 Mpps |
+| IPv4 NAT | 5.1 Mpps |
+
+Effect of the offload, XGS 138, 10G SFP+:
+
+| Path | NPU | Host only |
+|---|---|---|
+| Bridge | 9.4 Gbit/s | 6.1 Gbit/s |
+| MAP-E | 9.15 Gbit/s | 1.6 Gbit/s |
+
+XGS 136, 2.5G ports, development builds before 1.0.9:
+
+| Path | Throughput | Host CPU load |
+|---|---|---|
+| IPv4 NAT | 2.32–2.36 Gbit/s | below 1 % |
+| IPsec AES-128-GCM over PPPoE, one tunnel, one direction | 2.11–2.24 Gbit/s | below 0.3 % |
+
 ## Status
 
 Source code only; binary images are not provided. An image contains proprietary
