@@ -81,6 +81,88 @@ See [docs/vendor-files.md](docs/vendor-files.md).
 
 Supported vendor firmware: SFOS 22.0.2 MR-2 build 546 (x86 and NPU).
 
+## Building an image
+
+The following is a summary. [docs/building.md](docs/building.md) contains the
+complete instructions, including the layout of the input directories.
+
+### Requirements
+
+- An XGS 136 or XGS 138 with SFOS 22.0.2 MR-2 build 546, from which the vendor
+  files are extracted
+- Debian 13 on x86-64 with gcc 14 and root access
+- LLVM (`clang`, `ld.lld`, `llvm-nm`) for the NPU components
+- OpenWrt 24.10.8 x86/64 SDK and ImageBuilder
+- Vendor GPL source release for SFOS 22.0.2 MR-2 build 546
+
+### Steps
+
+The commands are run from the top directory of the repository. `/work` is an
+example path.
+
+1. Extract the vendor files to `/work/bundle` as described in
+   [docs/vendor-files.md](docs/vendor-files.md).
+
+2. Build the kernel and the host modules:
+
+   ```sh
+   export KB=/work/kbuild
+   export SRC_TGZ=/work/linux-6.6.116-sfos.tar.gz
+   export VENDOR_MODS=/work/bundle/root/lib/modules/6.6.116
+   for step in all oss kernel ipv6sub; do
+       bash scripts/build/kbuild.sh "$step" || break
+   done
+   ```
+
+   Copy the results to `/work/kernel` using the
+   [`KERNEL_DIR` layout](docs/building.md#1-kernel-and-modules).
+
+3. Build the NPU components:
+
+   ```sh
+   sh src/offload/build.sh
+   SYSROOT=/work/sysroot-arm64 NPU_LIBDIR=/work/npu-lib sh src/switch/ml2/build-arm64.sh
+   mkdir -p /work/kernel/kmods-oss-npu
+   export VENDOR_DIR=/work/npu-src NPU_WORK=/work/npu-build OUT=/work/kernel/kmods-oss-npu
+   bash scripts/build/kbuild-npu.sh prepare
+   bash scripts/build/kbuild-npu.sh oss
+   unset VENDOR_DIR NPU_WORK OUT
+   ```
+
+   Copy `agent.so`, `npucmdd-arm64` (as `npucmdd`) and `umsd-tcam.so` to
+   `/work/npu`.
+
+4. Build the packages in `package/` with the OpenWrt SDK and collect the `.ipk`
+   files in `/work/packages`. See
+   [Packages](docs/building.md#3-packages).
+
+5. Download the additional official packages with `scripts/build/dl-feed.sh`. The
+   header of the script lists the required sets. See
+   [Official packages](docs/building.md#4-official-packages).
+
+6. Assemble the image as root:
+
+   ```sh
+   IMAGEBUILDER=/work/openwrt-imagebuilder-24.10.8-x86-64.Linux-x86_64 \
+   VENDOR_DIR=/work/bundle KERNEL_DIR=/work/kernel NPU_DIR=/work/npu \
+   PKG_DIR=/work/packages DL_DIR=/work/dl OUT=/work/out VERSION=1.0.9 \
+   sh scripts/build/build-image.sh
+   ```
+
+### Result
+
+| File in `/work/out` | Use |
+|---|---|
+| `xgs13x-owrt2410-sfos22-6.6.116-sqfs.img` | First installation: write to the x86 disk with `dd` |
+| `xgs13x-owrt2410-sfos22-6.6.116-sqfs.img.gz` | Upgrade with `sysupgrade` |
+
+Writing the image erases the x86 disk, including the vendor system and its
+licence data. Create a backup of the complete disk first. The first boot after an
+installation and each `sysupgrade` also write the NPU firmware; do not
+disconnect the power during this process. The serial console uses 38400 baud.
+
+The image contains proprietary vendor files and must not be redistributed.
+
 ## Documentation
 
 | Document | Content |
